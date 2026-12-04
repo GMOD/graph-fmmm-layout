@@ -1,11 +1,3 @@
-## [Unreleased]
-
-### Other Changes
-
-- The build moves to TypeScript 7.0.2, and dev dependencies are at their latest releases past the one-day quarantine: oxlint 1.95.0, oxfmt 0.80.0, tsrs 7.1.0-beta.tsrs5, vitest 5.1.2 and @types/node 26.6.11 ([38aaa23](https://github.com/GMOD/graph-fmmm-layout/commit/38aaa23b37d2ee644e1c56dd6d193e2e43024f12))
-- Simplify the README: a shorter intro, a Docs list for native/README.md, and See also entries with colons ([68df6bc](https://github.com/GMOD/graph-fmmm-layout/commit/68df6bcd6025b77a2656bba332d384d4b6237bf3))
-- Format with the oxfmt config the GMOD graph repos share: oxfmt 0.81.0, prose wrapped at 80, imports sorted with scripts left as written ([c96463c](https://github.com/GMOD/graph-fmmm-layout/commit/c96463caf4e82df2a9f13a0b6256f29bccded265))
-
 ## [1.1.0](https://github.com/GMOD/graph-fmmm-layout/compare/v1.0.2...v1.1.0) (2026-11-23)
 
 ### Other Changes
