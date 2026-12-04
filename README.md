@@ -1,9 +1,9 @@
 # @jbrowse/graph-fmmm-layout
 
 `fmmmLayout` lays out a sequence graph with Bandage's port of OGDF's fast
-multipole multilevel method (FMMM). The engine is compiled to wasm and inlined
-into one ES module with no imports (`src/bandage-layout.js`), which `fmmmLayout`
-loads on its first call.
+multipole multilevel method (FMMM), compiled to wasm, and loads the engine on
+its first call. [@jbrowse/bandage-core](https://github.com/GMOD/bandage-core)
+uses it.
 
 ## Usage
 
@@ -47,20 +47,23 @@ const { nodePositions } = await fmmmLayout({
   replaces the fixed default
 - A node with `x`/`y` starts there, and the engine switches FMMM to keep
   positions. Pass `rotateComponents: false` with seeds
-- `pnpm build:wasm` rebuilds the committed `src/bandage-layout.js` from
-  `native/` and the vendored OGDF, and needs only the Emscripten SDK. See
-  [`native/README.md`](native/README.md)
-- [Differences from BandageNG](native/README.md#differences-from-bandageng)
-  lists where the engine departs from BandageNG's layout, such as the fixed
-  seed, one node per id and the effect of input order
+
+## Docs
+
+- [Bandage layout engine](native/README.md): the C++ port and the vendored OGDF
+- [Differences from BandageNG](native/README.md#differences-from-bandageng): the
+  fixed seed, one node per id and the effect of input order
+- [Rebuilding the engine](native/README.md#rebuilding-srcbandage-layoutjs):
+  `pnpm build:wasm` rebuilds the committed `src/bandage-layout.js`, a single ES
+  module with the wasm inlined, and needs only the Emscripten SDK
+
+## See also
+
+- [@jbrowse/graph-stress-layout](https://github.com/GMOD/graph-stress-layout):
+  the plain-JS stress layout
+- [@jbrowse/bandage-core](https://github.com/GMOD/bandage-core): Bandage drawing
+  engine that uses both
 
 ## License
 
 The license is GPL-3.0-or-later, because Bandage and OGDF are GPL.
-
-## See also
-
-- [@jbrowse/graph-stress-layout](https://github.com/GMOD/graph-stress-layout) -
-  the plain-JS stress layout
-- [@jbrowse/bandage-core](https://github.com/GMOD/bandage-core) - Bandage
-  drawing engine that uses both
