@@ -35,10 +35,17 @@ here.
   node that was not laid out attaches to its reverse complement's other end. We
   hold one node per id the caller sends and return points only for those ids. An
   edge's `fromStrand`/`toStrand` pick the end instead (`leavesStart` and
-  `entersEnd` in `graph.h`). The linear layout reads them too, and starts a node
-  to the right of the nodes whose end joins its start, which are the upstream
-  nodes of `N+` that BandageNG lays out. An id that does not end in `+` or `-`
-  ignores the strands. See [Seeds and strands](#seeds-and-strands)
+  `entersEnd` in `graph.h`). An id that does not end in `+` or `-` ignores the
+  strands. See [Seeds and strands](#seeds-and-strands)
+- **Linear layout upstream nodes.** Each node starts to the right of its
+  upstream nodes' last points, and a link's ends say which side is upstream:
+  where it joins one node's end to another's start, the node whose end it joins;
+  where it joins two ends or two starts, as an inversion does, the node placed
+  first. BandageNG's linear layout places `N+` after the nodes whose end joins
+  its start and skips the rest, so a node past an inversion, joined only by its
+  end, starts wherever the sorted order left off: at RHD that folded the
+  reference back on itself. `src/linearLayout.test.ts` pins an inversion bubble
+  and RHD
 - **Linear layout sort.** BandageNG sorts numerically only when every name is a
   number; one non-numeric name sorts the whole graph alphabetically,
   case-insensitively and locale-aware, so `10` lands before `9`. We sort the

@@ -17,11 +17,6 @@
 
 class DeBruijnNode;
 
-struct NodeEnd {
-    DeBruijnNode* node;
-    bool atEnd;
-};
-
 class DeBruijnEdge {
 public:
     DeBruijnNode* startingNode;
@@ -38,6 +33,8 @@ public:
 
     DeBruijnNode* getStartingNode() const { return startingNode; }
     DeBruijnNode* getEndingNode() const { return endingNode; }
+    bool joinsEndToStart() const { return !leavesStart && !entersEnd; }
+    bool joinsStartToEnd() const { return leavesStart && entersEnd; }
 };
 
 class DeBruijnNode {
@@ -70,15 +67,15 @@ public:
         seedY = y;
     }
 
-    std::vector<NodeEnd> getUpstreamEnds() const {
-        std::vector<NodeEnd> result;
+    // Every linked node but one this node's end leads into: a link joining
+    // two starts or two ends gives neither side a direction.
+    std::vector<DeBruijnNode*> getUpstreamNodes() const {
+        std::vector<DeBruijnNode*> result;
         for (auto* edge : edges) {
-            if (edge->getEndingNode() == this && !edge->entersEnd) {
-                result.push_back({edge->getStartingNode(), !edge->leavesStart});
-            }
-            if (edge->getStartingNode() == this && edge->leavesStart) {
-                result.push_back({edge->getEndingNode(), edge->entersEnd});
-            }
+            if (edge->getEndingNode() == this && !edge->joinsStartToEnd())
+                result.push_back(edge->getStartingNode());
+            if (edge->getStartingNode() == this && !edge->joinsEndToStart())
+                result.push_back(edge->getEndingNode());
         }
         return result;
     }
