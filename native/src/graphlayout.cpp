@@ -20,6 +20,7 @@
 
 #include <cmath>
 #include <algorithm>
+#include <optional>
 #include <set>
 #include <tuple>
 #include <unordered_map>
@@ -194,21 +195,15 @@ static void determineLinearNodePositions(Graph& ogdfGraph,
     double lastXPos = 0.0;
 
     for (const auto& [key, node] : keyed) {
-        std::vector<DeBruijnNode*> upstreamNodes = node->getUpstreamNodes();
-        for (size_t j = 0; j < upstreamNodes.size(); ++j) {
-            auto it = layoutMap.find(upstreamNodes[j]);
-            if (it == layoutMap.end())
-                continue;
-
-            ogdf::node upstreamEnd = it->second.back();
-            double upstreamEndPos = ogdfGraphAttributes.x(upstreamEnd);
-            if (j == 0)
-                lastXPos = upstreamEndPos;
-            else
-                lastXPos = std::max(lastXPos, upstreamEndPos);
+        std::optional<double> upstreamEndPos;
+        for (DeBruijnNode* upstreamNode : node->getUpstreamNodes()) {
+            auto it = layoutMap.find(upstreamNode);
+            if (it != layoutMap.end())
+                upstreamEndPos = std::max(upstreamEndPos.value_or(-INFINITY),
+                                          ogdfGraphAttributes.x(it->second.back()));
         }
 
-        double xPos = lastXPos + settings.edgeLength;
+        double xPos = upstreamEndPos.value_or(lastXPos) + settings.edgeLength;
         double yPos = 0.0;
         long long intXPos = (long long)(xPos * 100.0);
         long long intYPos = (long long)(yPos * 100.0);

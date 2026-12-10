@@ -217,3 +217,21 @@ it('draws a chain in the order of the numbers its names begin with', async () =>
   )
   expect(ascending(xs)).toBe(true)
 })
+
+it('draws a node the same whether or not a self-loop is listed first among its links', async () => {
+  const nodes = [
+    { id: '1+', length: 5000 },
+    { id: 'a+', length: 200 },
+    { id: '2+', length: 5000 },
+  ]
+  const chain = [
+    { from: '1+', to: 'a+' },
+    { from: 'a+', to: '2+' },
+  ]
+  const [looped, plain] = await Promise.all(
+    [[{ from: 'a+', to: 'a+' }, ...chain], chain].map(edges =>
+      fmmmLayout({ graph: { nodes, edges }, options: lineOptions }),
+    ),
+  )
+  expect(looped).toEqual(plain)
+})

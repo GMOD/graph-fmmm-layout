@@ -37,14 +37,18 @@ here.
   edge's `fromStrand`/`toStrand` pick the end instead (`leavesStart` and
   `entersEnd` in `graph.h`). An id that does not end in `+` or `-` ignores the
   strands. See [Seeds and strands](#seeds-and-strands)
-- **Linear layout upstream nodes.** Each node starts to the right of its
-  upstream nodes' last points, and a link's ends say which side is upstream:
-  where it joins one node's end to another's start, the node whose end it joins;
-  where it joins two ends or two starts, as an inversion does, the node placed
-  first. BandageNG's linear layout places `N+` after the nodes whose end joins
-  its start and skips the rest, so a link reads differently written from the
-  other strand. `src/linearLayout.test.ts` pins an inversion bubble whose links
-  are written both ways
+- **Linear layout upstream nodes.** A node starts to the right of the furthest
+  last point among its upstream nodes already placed, or after the node placed
+  before it when none is. A link's ends say which side is upstream: where it
+  joins one node's end to another's start, the node whose end it joins; where it
+  joins two ends or two starts, as an inversion does, the node placed first.
+  BandageNG's linear layout places `N+` after the nodes whose end joins its
+  start and skips the rest, so a link reads differently written from the other
+  strand. It also starts from the first link it lists: placed, that node's last
+  point replaces the running position, even left of the node before; not placed,
+  the node before sets a floor, so a self-loop listed first moves a node.
+  `src/linearLayout.test.ts` pins an inversion bubble whose links are written
+  both ways, and a self-loop
 - **Linear layout sort.** BandageNG sorts numerically only when every name is a
   number; one non-numeric name sorts the whole graph alphabetically,
   case-insensitively and locale-aware, so `10` lands before `9`. We sort in
