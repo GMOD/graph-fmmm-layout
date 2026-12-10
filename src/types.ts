@@ -18,11 +18,12 @@ export interface FmmmEdge {
   toStrand?: '+' | '-'
 }
 
-// `options` carries `quality` (0-4), `linearLayout`, `seed`, `aspectRatio`,
-// `componentSeparation`, `rotateComponents` and the drawn scale
-// (`nodeLengthPerMegabase`, `minimumNodeLength`, `nodeSegmentLength`,
-// `edgeLength`). Send `rotateComponents: false` with seeds, or FMMM turns each
-// component away from the orientation they state.
+// `options` carries `quality` (0-4), `iterations` (`'bandage'` or `'scaled'`),
+// `linearLayout`, `seed`, `aspectRatio`, `componentSeparation`,
+// `rotateComponents` and the drawn scale (`nodeLengthPerMegabase`,
+// `minimumNodeLength`, `nodeSegmentLength`, `edgeLength`). Send
+// `rotateComponents: false` with seeds, or FMMM turns each component away from
+// the orientation they state.
 export interface FmmmRequest {
   graph: {
     nodes: FmmmNode[]

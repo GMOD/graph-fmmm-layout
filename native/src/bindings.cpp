@@ -121,6 +121,9 @@ val computeLayout(val jsGraph, val jsOptions) {
     if (jsOptions.hasOwnProperty("rotateComponents")) {
         settings.rotateComponents = jsOptions["rotateComponents"].as<bool>();
     }
+    if (jsOptions.hasOwnProperty("iterations") && jsOptions["iterations"].isString()) {
+        settings.scaledIterations = jsOptions["iterations"].as<std::string>() == "scaled";
+    }
 
     // Declared before the layout, whose keys point into it.
     auto graph = createGraphFromJS(jsGraph);

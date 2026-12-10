@@ -81,6 +81,16 @@ here.
 - **`rotateComponents: false`.** Turns off FMMM's 50-step component rotation and
   its tip-over, skips the rotation in `reassembleDrawings`, and packs with
   `TipOver::None`. BandageNG always rotates
+- **`iterations: 'scaled'`.** BandageNG's quality presets fix FMMM's iteration
+  counts whatever the graph's size, which stops a small graph before its long
+  chains unfold, so they curl into C and S shapes. With `'scaled'`, quality 1–4
+  buys a budget of layout points times iterations instead: 10⁶ at quality 2,
+  doubling per step, which a preset spends on about 20,000 points. A smaller
+  graph spends the rest on fine tuning up to 60, then fixed iterations up to
+  240, then fine tuning up to 120, with `nmPrecision` at most 4. A graph at or
+  over budget, quality 0 and the linear layout keep the preset. See
+  [Scaled iterations](#scaled-iterations). The default, `'bandage'`, always
+  keeps the presets, as does any other value
 
 ### Removed
 
@@ -113,6 +123,34 @@ length is no longer proportional to bp.
 | `nodeSegmentLength`     | 20                                                  | 1        | 20                       |
 | `componentSeparation`   | 50                                                  | 15       | 15                       |
 | `aspectRatio`           | the view's width / height (GUI), 1.333333 (CLI)     | 1.333333 | not sent: 1.333333       |
+
+## Scaled iterations
+
+Measured on 2026-12-10 in wasm, on 13 cuts dumped from bandage-core's own
+pipeline (HPRC, odgi, vg, pggb and an E. coli assembly), 5 seeds each, seeded as
+bandage-core sends an anchored graph and with the seeds stripped. Exact
+repulsion, the best of several seeds, and stress majorization after or instead
+of FMMM were measured and ruled out: no gain, or kinks at every link. Medians
+against the quality's Bandage preset:
+
+| Layout points  | Quality | Crossings  | Overlapping points | Time        |
+| -------------- | ------- | ---------- | ------------------ | ----------- |
+| under 1,000    | 2       | 0.5–1x     | 0–2, then none     | under 0.8 s |
+| 5,000–9,000    | 2       | 0.5–0.9x   | 0.15–0.7x          | 2–3 s       |
+| 9,000–15,000   | 2       | 0.95–1.05x | 0.1–0.95x          | 2–3 s       |
+| 9,000–20,000   | 3       | 0.55–1x    | 0.1–0.9x           | 5–7 s       |
+| 9,000–20,000   | 4       | 0.5–0.9x   | 0.1–0.95x          | 10–20 s     |
+| 20,000 or more | 1–4     | unchanged  | unchanged          | unchanged   |
+
+- Without seeds, stress falls to 0.1–0.9x, most on the most linear graphs: long
+  chains the preset leaves curled into C and S shapes come out straight.
+  `src/fmmmLayout.test.ts` pins this on a 30-node chain. With seeds it falls
+  less, to 0.75–1x, since the seeds already state the shape
+- No seed of any graph drew worse than twice its preset's median stress
+- More fixed iterations pull a seeded backbone a little further from its seeds:
+  a few degrees of turn, and up to 1.4x the residual of a similarity fit to the
+  seeds
+- Times are wall time with four layouts running at once, so read them as ±30%
 
 ## Rebuilding `src/bandage-layout.js`
 

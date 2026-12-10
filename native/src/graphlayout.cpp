@@ -32,13 +32,48 @@ using namespace ogdf::energybased;
 // OGDF node storage for layout
 using OGDFGraphLayout = std::unordered_map<DeBruijnNode*, std::vector<ogdf::node>>;
 
+struct Iterations {
+    int fixed;
+    int fineTuning;
+    int nmPrecision;
+};
+
+static std::optional<Iterations> bandageIterations(int quality) {
+    switch (quality) {
+        case 0: return Iterations{3, 1, 2};
+        case 1: return Iterations{15, 10, 2};
+        case 2: return Iterations{30, 20, 4};
+        case 3: return Iterations{60, 40, 6};
+        case 4: return Iterations{120, 60, 8};
+        default: return std::nullopt;
+    }
+}
+
+// native/README.md, "Scaled iterations"
+static Iterations iterationsFor(const Iterations& preset, int quality,
+                                int layoutPoints) {
+    double budget = 1.0e6 * std::pow(2.0, quality - 2);
+    double extra = budget / std::max(1, layoutPoints) - preset.fixed - preset.fineTuning;
+    bool underBudget = extra > 0;
+    auto raise = [&extra](int from, int to) {
+        int step = int(std::clamp(extra, 0.0, double(std::max(0, to - from))));
+        extra -= step;
+        return from + step;
+    };
+    int fineTuning = raise(preset.fineTuning, 60);
+    int fixed = raise(preset.fixed, 240);
+    fineTuning = raise(fineTuning, 120);
+    return underBudget ? Iterations{fixed, fineTuning, std::min(preset.nmPrecision, 4)}
+                       : preset;
+}
+
 // Seeded rather than clock()-seeded so the same graph always lays out the same
 // way. RandomRandIterNr is the placement mode that draws from randSeed();
 // RandomTime reseeds from time(nullptr) and ignores it, which is what made every
 // force-directed figure jitter 2% between regens (OGDF
 // FMMMLayout::create_initial_placement).
 static void configure(FMMMLayout& fmmm, const LayoutSettings& settings,
-                      bool keepPositions) {
+                      bool keepPositions, int layoutPoints) {
     fmmm.randSeed(settings.randomSeed);
     fmmm.useHighLevelOptions(false);
     fmmm.unitEdgeLength(1.0);
@@ -55,32 +90,15 @@ static void configure(FMMMLayout& fmmm, const LayoutSettings& settings,
                                 ogdf::FMMMOptions::InitialPlacementForces::KeepPositions :
                                 ogdf::FMMMOptions::InitialPlacementForces::RandomRandIterNr);
 
-    switch (settings.graphLayoutQuality) {
-        case 0:
-            fmmm.fixedIterations(3);
-            fmmm.fineTuningIterations(1);
-            fmmm.nmPrecision(2);
-            break;
-        case 1:
-            fmmm.fixedIterations(15);
-            fmmm.fineTuningIterations(10);
-            fmmm.nmPrecision(2);
-            break;
-        case 2:
-            fmmm.fixedIterations(30);
-            fmmm.fineTuningIterations(20);
-            fmmm.nmPrecision(4);
-            break;
-        case 3:
-            fmmm.fixedIterations(60);
-            fmmm.fineTuningIterations(40);
-            fmmm.nmPrecision(6);
-            break;
-        case 4:
-            fmmm.fixedIterations(120);
-            fmmm.fineTuningIterations(60);
-            fmmm.nmPrecision(8);
-            break;
+    if (auto preset = bandageIterations(settings.graphLayoutQuality)) {
+        bool scaled = settings.scaledIterations && settings.graphLayoutQuality >= 1 &&
+                      !settings.useLinearLayout;
+        Iterations it = scaled
+            ? iterationsFor(*preset, settings.graphLayoutQuality, layoutPoints)
+            : *preset;
+        fmmm.fixedIterations(it.fixed);
+        fmmm.fineTuningIterations(it.fineTuning);
+        fmmm.nmPrecision(it.nmPrecision);
     }
 }
 
@@ -465,7 +483,7 @@ GraphLayout layoutGraph(const AssemblyGraph& graph, const LayoutSettings& settin
 
     for (int i = 0; i < numberOfComponents; i++) {
         FMMMLayout fmmm;
-        configure(fmmm, settings, keepPositions);
+        configure(fmmm, settings, keepPositions, G.numberOfNodes());
 
         GraphCopy GC;
         EdgeArray<double> cedgeLengths(GC);

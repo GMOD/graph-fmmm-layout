@@ -35,6 +35,9 @@ struct LayoutSettings {
     // MAAR packing may add. Off when the caller seeded positions, since a
     // rotation would throw away the orientation the seeds stated.
     bool rotateComponents = true;
+
+    // Off: BandageNG's iterations. On: native/README.md, "Scaled iterations"
+    bool scaledIterations = false;
 };
 
 inline double getDrawnNodeLength(const LayoutSettings& settings, unsigned nodeLength) {

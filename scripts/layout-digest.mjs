@@ -267,6 +267,35 @@ for (const [graphName, graph] of GRAPHS) {
   }
 }
 
+// iterations: 'scaled'
+for (const [graphName, graph] of GRAPHS) {
+  const scale = bandageAutoScale(graph, 0)
+  for (const quality of [0, 2, 4]) {
+    for (const mode of ['force ', 'seeded', 'linear']) {
+      if (mode === 'seeded' && !graphName.startsWith('bubbleChain')) {
+        continue
+      }
+      const head = [
+        graphName.padEnd(19),
+        'scaled'.padEnd(13),
+        `q${quality}`,
+        mode,
+      ].join(' ')
+      await report(
+        head,
+        mode === 'seeded' ? seedBubbleChain(graph, scale) : graph,
+        {
+          quality,
+          iterations: 'scaled',
+          linearLayout: mode === 'linear',
+          ...(mode === 'seeded' ? { rotateComponents: false } : {}),
+          ...scale,
+        },
+      )
+    }
+  }
+}
+
 // Input order moves the layout (native/README.md, "Order"), so the same graphs
 // with their nodes or their edges reversed get rows of their own, at the
 // proportional spread

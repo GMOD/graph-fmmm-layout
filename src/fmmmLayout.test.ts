@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 
 import { fmmmLayout } from './fmmmLayout.ts'
 
-import type { FmmmRequest } from './types.ts'
+import type { FmmmRequest, NodeSegment } from './types.ts'
 
 it('lays out every node of a bubble', async () => {
   const ids = ['a+', 'b+', 'c+', 'd+']
@@ -79,4 +79,58 @@ it('sorts the nodes for the linear layout, but not the edges', async () => {
   const layout = await drawInOrder(true)
   expect(await drawInOrder(true, reversedNodes)).toBe(layout)
   expect(await drawInOrder(true, reversedEdges)).not.toBe(layout)
+})
+
+const chainIds = Array.from({ length: 30 }, (_, i) => `n${i}+`)
+const chain: FmmmRequest['graph'] = {
+  nodes: chainIds.map(id => ({ id, length: 1000 })),
+  edges: chainIds.slice(1).map((to, i) => ({ from: `n${i}+`, to })),
+}
+
+async function chainSpread(iterations: 'bandage' | 'scaled', seed: number) {
+  const { nodePositions } = await fmmmLayout({
+    graph: chain,
+    options: {
+      quality: 2,
+      iterations,
+      seed,
+      nodeLengthPerMegabase: 20_000,
+      minimumNodeLength: 5,
+      nodeSegmentLength: 5,
+      edgeLength: 5,
+    },
+  })
+  const points = chainIds.flatMap(id => nodePositions[id] ?? [])
+  let arc = 0
+  let previous: NodeSegment | undefined
+  for (const p of points) {
+    if (previous) {
+      arc += Math.hypot(p.x - previous.x, p.y - previous.y)
+    }
+    previous = p
+  }
+  const [first] = points
+  const last = points.at(-1)
+  return first && last
+    ? Math.hypot(last.x - first.x, last.y - first.y) / arc
+    : 0
+}
+
+it('unfolds a long chain under scaled iterations that the Bandage preset leaves curled', async () => {
+  const seeds = [1, 2, 3, 4, 5]
+  const bandage = await Promise.all(seeds.map(s => chainSpread('bandage', s)))
+  const scaled = await Promise.all(seeds.map(s => chainSpread('scaled', s)))
+  expect(Math.min(...scaled)).toBeGreaterThan(Math.max(...bandage))
+})
+
+it('keeps the Bandage preset when iterations is absent', async () => {
+  const absent = await fmmmLayout({
+    graph: orderGraph,
+    options: { quality: 2 },
+  })
+  const bandage = await fmmmLayout({
+    graph: orderGraph,
+    options: { quality: 2, iterations: 'bandage' },
+  })
+  expect(JSON.stringify(bandage)).toBe(JSON.stringify(absent))
 })
