@@ -1,3 +1,9 @@
+## [1.2.1](https://github.com/GMOD/graph-fmmm-layout/compare/v1.2.0...v1.2.1) (2026-12-10)
+
+### Other Changes
+
+- FmmmLayout throws on an iterations value other than 'bandage' or 'scaled', where the engine read a typo as 'bandage', and the README says what a layout point is, what scaled costs and that a seeded graph gains less ([aa1a71a](https://github.com/GMOD/graph-fmmm-layout/commit/aa1a71ac3abf43713f048ec904ca3f8213ad37a0))
+
 ## [1.2.0](https://github.com/GMOD/graph-fmmm-layout/compare/v1.1.1...v1.2.0) (2026-12-10)
 
 ### Features
