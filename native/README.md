@@ -90,7 +90,8 @@ here.
   240, then fine tuning up to 120, with `nmPrecision` at most 4. A graph at or
   over budget, quality 0 and the linear layout keep the preset. See
   [Scaled iterations](#scaled-iterations). The default, `'bandage'`, always
-  keeps the presets, as does any other value
+  keeps the presets. The engine reads any other value as `'bandage'`, and
+  `fmmmLayout` throws on it, since a `throw` in `native/` aborts the module
 
 ### Removed
 

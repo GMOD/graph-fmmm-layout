@@ -1,10 +1,8 @@
 ## [1.2.0](https://github.com/GMOD/graph-fmmm-layout/compare/v1.1.1...v1.2.0) (2026-12-10)
 
-### Other Changes
+### Features
 
-- 'scaled' sizes FMMM's iterations to the graph, so at quality 1-4 a graph under about 20,000 layout points unfolds its long chains and clears overlaps, while the default 'bandage' keeps BandageNG's presets and every existing drawing ([a387059](https://github.com/GMOD/graph-fmmm-layout/commit/a387059159dacc32e84f25e24f1190702b1c7656))
-- Native/README.md's Scaled iterations shows three HPRC cuts drawn with the Bandage preset at quality 2 and with 'scaled' at quality 2 and 3 ([7c890be](https://github.com/GMOD/graph-fmmm-layout/commit/7c890be2800687db0248db435e5af0bb0caf1c0d))
-- Native/README.md's Scaled iterations measures every row against the quality 2 preset, says quality 3's and 4's presets already get most of what 'scaled' adds at 9,000-20,000 points and that C4 in the figure draws as each preset, and notes the shared caps below 2,800 points and the whole-graph budget ([69a3369](https://github.com/GMOD/graph-fmmm-layout/commit/69a3369f1cc19ff63f7e28c2ce6fab3d56d4eadf))
+- Add `iterations: 'scaled'`, opt-in: at quality 1–4, a graph under about 20,000 layout points gets more FMMM iterations, so long chains unfold and overlaps clear. The default, `'bandage'`, leaves every drawing unchanged. native/README.md's Scaled iterations has the measurements and a figure ([a387059](https://github.com/GMOD/graph-fmmm-layout/commit/a387059159dacc32e84f25e24f1190702b1c7656))
 
 ## [1.1.1](https://github.com/GMOD/graph-fmmm-layout/compare/v1.1.0...v1.1.1) (2026-12-10)
 

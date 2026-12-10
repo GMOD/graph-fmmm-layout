@@ -134,3 +134,11 @@ it('keeps the Bandage preset when iterations is absent', async () => {
   })
   expect(JSON.stringify(bandage)).toBe(JSON.stringify(absent))
 })
+
+it('rejects an iterations value other than bandage or scaled', async () => {
+  for (const iterations of ['Scaled', 500]) {
+    await expect(
+      fmmmLayout({ graph: orderGraph, options: { quality: 2, iterations } }),
+    ).rejects.toThrow(/iterations must be 'bandage' or 'scaled'/)
+  }
+})

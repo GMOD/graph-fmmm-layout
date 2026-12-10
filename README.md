@@ -45,10 +45,14 @@ const { nodePositions } = await fmmmLayout({
 - `options` also takes `linearLayout`, `aspectRatio`, `componentSeparation`,
   `rotateComponents` and `seed`. The layout is deterministic, and `seed`
   replaces the fixed default
-- `iterations: 'scaled'` sizes FMMM's iterations to the graph: at `quality` 1–4,
-  a graph under about 20,000 layout points gets more of them, so long chains
-  unfold and overlaps clear, for up to a few seconds more. The default,
-  `'bandage'`, keeps Bandage's fixed presets. See
+- `iterations: 'scaled'` sizes FMMM's iterations to the graph. A node is drawn
+  as a chain of about drawn length / `nodeSegmentLength` + 1 layout points. At
+  `quality` 1–4, a graph under about 20,000 of them gets more iterations, so
+  long chains unfold and overlaps clear. It costs up to what the quality's
+  preset costs on 20,000 points: 2–4x the preset's time from 5,000 to 15,000
+  points. Seeds already state a graph's shape, so a seeded graph gains less, and
+  its backbone moves a little further from its seeds. The default, `'bandage'`,
+  keeps Bandage's fixed presets, and any other value throws. See
   [Scaled iterations](native/README.md#scaled-iterations)
 - A node with `x`/`y` starts there, and the engine switches FMMM to keep
   positions. Pass `rotateComponents: false` with seeds
