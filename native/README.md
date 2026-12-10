@@ -126,6 +126,13 @@ length is no longer proportional to bp.
 
 ## Scaled iterations
 
+![Three HPRC cuts laid out with the Bandage preset at quality 2, and with 'scaled' at quality 2 and 3](../img/scaled-iterations.png)
+
+The figure lays out three cuts with their seeds stripped, at seed 1, in wasm:
+the GAP571 bubble chain (155 layout points), AMY (5,161) and C4 (20,465). At
+quality 2, `'scaled'` unfolds the first two and leaves C4, which is at its
+budget, as the preset draws it. Quality 3 doubles the budget and untangles C4.
+
 Measured on 2026-12-10 in wasm, on 13 cuts dumped from bandage-core's own
 pipeline (HPRC, odgi, vg, pggb and an E. coli assembly), 5 seeds each, seeded as
 bandage-core sends an anchored graph and with the seeds stripped. Exact
