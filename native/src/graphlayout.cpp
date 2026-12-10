@@ -24,6 +24,7 @@
 #include <set>
 #include <tuple>
 #include <unordered_map>
+#include <vector>
 
 using namespace ogdf;
 using namespace ogdf::energybased;
@@ -162,21 +163,34 @@ static void addToOgdfGraph(const DeBruijnEdge* edge,
     edgeArray[newEdge] = settings.edgeLength;
 }
 
-// A name that begins with digits sorts by that number, of any length, then by
-// the rest of the name as bytes; names that begin with anything else come
-// after, by bytes.
-using NaturalSortKey = std::tuple<bool, size_t, std::string, std::string>;
+// A name read as alternating runs of digits and other bytes, compared run by
+// run: a run of digits by its value, then by its length, before any other run;
+// other runs by bytes; and a name that is a prefix of another first.
+using NaturalSortRun = std::tuple<bool, size_t, std::string, size_t>;
+using NaturalSortKey = std::vector<NaturalSortRun>;
+
+static bool isDigit(char c) { return c >= '0' && c <= '9'; }
 
 static NaturalSortKey naturalSortKey(const std::string& name) {
-    size_t digits = 0;
-    while (digits < name.size() && name[digits] >= '0' && name[digits] <= '9')
-        ++digits;
-    size_t zeros = 0;
-    while (zeros + 1 < digits && name[zeros] == '0')
-        ++zeros;
-    std::string number = name.substr(zeros, digits - zeros);
-    size_t numberLength = number.size();
-    return {digits == 0, numberLength, std::move(number), name.substr(digits)};
+    NaturalSortKey runs;
+    size_t start = 0;
+    while (start < name.size()) {
+        bool digits = isDigit(name[start]);
+        size_t end = start;
+        while (end < name.size() && isDigit(name[end]) == digits)
+            ++end;
+        if (digits) {
+            size_t zeros = start;
+            while (zeros + 1 < end && name[zeros] == '0')
+                ++zeros;
+            runs.emplace_back(false, end - zeros, name.substr(zeros, end - zeros),
+                              end - start);
+        } else {
+            runs.emplace_back(true, 0, name.substr(start, end - start), 0);
+        }
+        start = end;
+    }
+    return runs;
 }
 
 static void determineLinearNodePositions(Graph& ogdfGraph,

@@ -235,3 +235,21 @@ it('draws a node the same whether or not a self-loop is listed first among its l
   )
   expect(looped).toEqual(plain)
 })
+
+it("draws minigraph's s1, s2, ..., s12 left to right, where byte order would put s10 after s1", async () => {
+  const chain = Array.from({ length: 12 }, (_, i) => `s${i + 1}+`)
+  const xs = await referenceMeanX(
+    {
+      graph: {
+        nodes: chain.map(id => ({ id, length: 5000 })),
+        edges: chain.flatMap((from, i) => {
+          const to = chain[i + 1]
+          return to === undefined ? [] : [{ from, to }]
+        }),
+      },
+      options: lineOptions,
+    },
+    chain,
+  )
+  expect(ascending(xs)).toBe(true)
+})
