@@ -67,8 +67,9 @@ public:
         seedY = y;
     }
 
-    // Every linked node but one this node's end leads into: a link joining
-    // two starts or two ends gives neither side a direction.
+    // A link from this node's end to another's start makes that node
+    // downstream. Every other link makes the other node upstream, so for a
+    // link joining two ends or two starts each node is upstream of the other.
     std::vector<DeBruijnNode*> getUpstreamNodes() const {
         std::vector<DeBruijnNode*> result;
         for (auto* edge : edges) {

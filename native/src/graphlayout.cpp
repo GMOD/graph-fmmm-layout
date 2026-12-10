@@ -161,28 +161,35 @@ static void addToOgdfGraph(const DeBruijnEdge* edge,
     edgeArray[newEdge] = settings.edgeLength;
 }
 
+// A name that begins with digits sorts by that number, of any length, then by
+// the rest of the name as bytes; names that begin with anything else come
+// after, by bytes.
+using NaturalSortKey = std::tuple<bool, size_t, std::string, std::string>;
+
+static NaturalSortKey naturalSortKey(const std::string& name) {
+    size_t digits = 0;
+    while (digits < name.size() && name[digits] >= '0' && name[digits] <= '9')
+        ++digits;
+    size_t zeros = 0;
+    while (zeros + 1 < digits && name[zeros] == '0')
+        ++zeros;
+    std::string number = name.substr(zeros, digits - zeros);
+    size_t numberLength = number.size();
+    return {digits == 0, numberLength, std::move(number), name.substr(digits)};
+}
+
 static void determineLinearNodePositions(Graph& ogdfGraph,
                                         GraphAttributes& ogdfGraphAttributes,
                                         EdgeArray<double>& ogdfEdgeLengths,
                                         OGDFGraphLayout& layoutMap,
                                         const AssemblyGraph& graph,
                                         const LayoutSettings& settings) {
-    // Numeric names first, in numeric order, so a pggb or odgi graph puts `10`
-    // after `9`; then the rest alphabetically: minigraph's `s1`, a named
-    // contig, a deletion's route node.
-    using SortKey = std::tuple<bool, int, std::string>;
-    std::vector<std::pair<SortKey, DeBruijnNode*>> keyed;
-    for (auto* node : graph.nodes) {
-        std::string name = node->getNameWithoutSign();
-        std::optional<int> number = parseWholeInt(name);
-        keyed.push_back({number ? SortKey(false, *number, "")
-                                : SortKey(true, 0, name),
-                         node});
-    }
+    std::vector<std::pair<NaturalSortKey, DeBruijnNode*>> keyed;
+    for (auto* node : graph.nodes)
+        keyed.push_back({naturalSortKey(node->getNameWithoutSign()), node});
     std::stable_sort(keyed.begin(), keyed.end(),
                      [](const auto& a, const auto& b) { return a.first < b.first; });
 
-    // Add nodes with initial positions
     std::set<std::pair<long long, long long>> usedStartPositions;
     double lastXPos = 0.0;
 

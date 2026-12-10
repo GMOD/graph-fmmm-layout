@@ -42,24 +42,29 @@ here.
   where it joins one node's end to another's start, the node whose end it joins;
   where it joins two ends or two starts, as an inversion does, the node placed
   first. BandageNG's linear layout places `N+` after the nodes whose end joins
-  its start and skips the rest, so a node past an inversion, joined only by its
-  end, starts wherever the sorted order left off: at RHD that folded the
-  reference back on itself. `src/linearLayout.test.ts` pins an inversion bubble
-  and RHD
+  its start and skips the rest, so a link reads differently written from the
+  other strand. `src/linearLayout.test.ts` pins an inversion bubble whose links
+  are written both ways
 - **Linear layout sort.** BandageNG sorts numerically only when every name is a
   number; one non-numeric name sorts the whole graph alphabetically,
-  case-insensitively and locale-aware, so `10` lands before `9`. We sort the
-  numeric names numerically first, then the rest by byte order (case-sensitive),
-  with a stable sort. Both strip the last character of the id before sorting,
-  even from an id with no sign
+  case-insensitively and locale-aware, so `10` lands before `9`. We sort in
+  natural order: a name that begins with digits sorts by that number, of any
+  length, then by the rest of the name as bytes, and names that begin with
+  anything else follow, by bytes, with a stable sort. So `9` comes before `10`,
+  and bandage-core's run names keep reference order around a plain number:
+  `1910380` before `1910381~1910735`, `1898238~…` before `11487193~…`. Sorting
+  plain numbers first started `1910380` and the reference after it at the front
+  of the drawing, which folded the reference at RHD. Both strip the last
+  character of the id before sorting, even from an id with no sign.
+  `src/linearLayout.test.ts` pins RHD and a chain of run names
 - **Order.** We build the OGDF graph and return nodes in input order, and the
   order moves the layout: the same graph with its nodes or its edges reversed
   lays out differently. The linear layout sorts the nodes, so only its edge
-  order counts, unless two ids differ only in their last character. bandage-core
-  sorts edges for this (`canonicalEdgeOrder`). BandageNG builds from a hat-trie
-  of nodes and a hash set of edge pointers, and returns nodes in hash-map order.
-  `src/fmmmLayout.test.ts` and the `rev nodes` and `rev edges` rows of
-  `scripts/layout-digest.mjs` pin this
+  order counts, unless two ids differ only in their last character or in leading
+  zeros. bandage-core sorts edges for this (`canonicalEdgeOrder`). BandageNG
+  builds from a hat-trie of nodes and a hash set of edge pointers, and returns
+  nodes in hash-map order. `src/fmmmLayout.test.ts` and the `rev nodes` and
+  `rev edges` rows of `scripts/layout-digest.mjs` pin this
 
 ### Added
 

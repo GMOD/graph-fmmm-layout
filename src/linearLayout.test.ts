@@ -152,25 +152,68 @@ const rhd: FmmmRequest = {
   },
 }
 
-const rhdReference = [
+const beforeInversion = [
   '1898238~1900993+',
   '1901000~1905476+',
   '1905477~1905821+',
   '1905824~1910063+',
   '1910073~1910287+',
+]
+const inverted = [
   '11487193~11487231+',
   '1910380+',
   '1910381~1910735+',
   '1910736~1911696+',
+]
+const afterInversion = [
   '1911697~1911986+',
   '1911987~1912023+',
   '1912024~1918867+',
 ]
 
-it('draws the reference left to right through the inversions at RHD', async () => {
-  const xs = await referenceMeanX(rhd, rhdReference)
-  const first = xs[0] ?? 0
-  const last = xs.at(-1) ?? 0
-  expect(xs.every(x => x >= first && x <= last)).toBe(true)
-  expect(last - first).toBeGreaterThan(500)
+const ascending = (xs: number[]) =>
+  xs.every((x, i) => i === 0 || x > (xs[i - 1] ?? x))
+
+// The stretch a haplotype reads inverted loops back on itself, in 1.0.2 too,
+// so it is held only between the reference's ends
+it('draws the reference left to right around the inversion at RHD', async () => {
+  const flanks = await referenceMeanX(rhd, [
+    ...beforeInversion,
+    ...afterInversion,
+  ])
+  expect(ascending(flanks)).toBe(true)
+  const first = flanks[0] ?? 0
+  const last = flanks.at(-1) ?? 0
+  const stretch = await referenceMeanX(rhd, inverted)
+  expect(stretch.every(x => x > first && x < last)).toBe(true)
+})
+
+const lineOptions = {
+  quality: 1,
+  linearLayout: true,
+  rotateComponents: false,
+  nodeLengthPerMegabase: 20000,
+  minimumNodeLength: 5,
+  edgeLength: 5,
+  nodeSegmentLength: 20,
+}
+
+it('draws a chain in the order of the numbers its names begin with', async () => {
+  const chain = ['100~199+', '200~299+', '300+', '301~399+', '400~499+']
+  const xs = await referenceMeanX(
+    {
+      graph: {
+        nodes: chain.map(id => ({ id, length: 5000 })),
+        edges: [
+          { from: '100~199+', to: '200~299+' },
+          { from: '200~299+', to: '300+' },
+          { from: '300+', to: '301~399+' },
+          { from: '301~399+', to: '400~499+' },
+        ],
+      },
+      options: lineOptions,
+    },
+    chain,
+  )
+  expect(ascending(xs)).toBe(true)
 })
