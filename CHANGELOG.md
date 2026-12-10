@@ -1,3 +1,23 @@
+## [1.1.1](https://github.com/GMOD/graph-fmmm-layout/compare/v1.1.0...v1.1.1) (2026-12-10)
+
+### Chores
+
+- Publish.yml's checkouts do not persist credentials, as in the other GMOD repos ([b769fd6](https://github.com/GMOD/graph-fmmm-layout/commit/b769fd6057fe163435ff06d22d65993cebf74389))
+
+### Other Changes
+
+- The build moves to TypeScript 7.0.2, and dev dependencies are at their latest releases past the one-day quarantine: oxlint 1.95.0, oxfmt 0.80.0, tsrs 7.1.0-beta.tsrs5, vitest 5.1.2 and @types/node 26.6.11 ([38aaa23](https://github.com/GMOD/graph-fmmm-layout/commit/38aaa23b37d2ee644e1c56dd6d193e2e43024f12))
+- Simplify the README: a shorter intro, a Docs list for native/README.md, and See also entries with colons ([68df6bc](https://github.com/GMOD/graph-fmmm-layout/commit/68df6bcd6025b77a2656bba332d384d4b6237bf3))
+- Format with the oxfmt config the GMOD graph repos share: oxfmt 0.81.0, prose wrapped at 80, imports sorted with scripts left as written ([c96463c](https://github.com/GMOD/graph-fmmm-layout/commit/c96463caf4e82df2a9f13a0b6256f29bccded265))
+- Release notes from git-cliff, as bandage-core writes them: pnpm version prepends the version's CHANGELOG.md section, which the GitHub release carries in place of GitHub's generated notes. CHANGELOG.md is filled in for every earlier tag, and commits that touch only agent-docs are left out ([3b50704](https://github.com/GMOD/graph-fmmm-layout/commit/3b50704a8ed16cd8a7f81a1f8fdb98486a809a41))
+- Drop the Unreleased section from CHANGELOG.md, which pnpm version would leave under each new release's section ([c2da054](https://github.com/GMOD/graph-fmmm-layout/commit/c2da05439904211a69be2280940daf3f9426e786))
+- TypeScript moves to the 7.1 release candidate, 7.1.1-rc; the build's esm comes out byte-identical to 7.0.2's ([ddbf60f](https://github.com/GMOD/graph-fmmm-layout/commit/ddbf60fb59652869a4bb38d4d3682fab900776aa))
+- Linear layout reads a link joining two ends or two starts as upstream for the node placed second ([155344c](https://github.com/GMOD/graph-fmmm-layout/commit/155344c981ab8c26054f53cd49db7a03f1e8d50c))
+- Linear layout sorts names in natural order, so a plain number among bandage-core's run names keeps its place on the reference ([d072034](https://github.com/GMOD/graph-fmmm-layout/commit/d0720348950b92faf37c48a5026ddaa3ee6e6c85))
+- Linear layout starts a node after the furthest of its placed upstream nodes, whichever link is listed first ([08c15cf](https://github.com/GMOD/graph-fmmm-layout/commit/08c15cf60c8808cfbd4600d5bdbdce26d7e9531a))
+- Linear layout's natural order compares every run of digits in a name, so minigraph's s2 sorts before s10 ([276827e](https://github.com/GMOD/graph-fmmm-layout/commit/276827eee3547d3487a8c45d3255406fffa41e50))
+- Dev dependencies move to their latest: oxfmt 0.82.0, oxlint 1.97.0 and tsrs 7.1.0-rc.2, with lint, format check and typecheck clean on them ([9266d21](https://github.com/GMOD/graph-fmmm-layout/commit/9266d215255ca6c7440e9d48ae41744ce5ba8c12))
+
 ## [1.1.0](https://github.com/GMOD/graph-fmmm-layout/compare/v1.0.2...v1.1.0) (2026-11-23)
 
 ### Other Changes
