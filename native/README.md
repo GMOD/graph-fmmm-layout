@@ -130,24 +130,23 @@ length is no longer proportional to bp.
 
 The figure lays out three cuts with their seeds stripped, at seed 1, in wasm:
 the GAP571 bubble chain (155 layout points), AMY (5,161) and C4 (20,465). At
-quality 2, `'scaled'` unfolds the first two and leaves C4, which is at its
-budget, as the preset draws it. Quality 3 doubles the budget and untangles C4.
+quality 2, `'scaled'` unfolds the first two. C4 is at or over budget at both
+qualities, so it draws as each quality's preset: the untangling at quality 3 is
+the preset's own.
 
 Measured on 2026-12-10 in wasm, on 13 cuts dumped from bandage-core's own
 pipeline (HPRC, odgi, vg, pggb and an E. coli assembly), 5 seeds each, seeded as
 bandage-core sends an anchored graph and with the seeds stripped. Exact
 repulsion, the best of several seeds, and stress majorization after or instead
 of FMMM were measured and ruled out: no gain, or kinks at every link. Medians
-against the quality's Bandage preset:
+against the quality 2 preset:
 
-| Layout points  | Quality | Crossings  | Overlapping points | Time        |
-| -------------- | ------- | ---------- | ------------------ | ----------- |
-| under 1,000    | 2       | 0.5–1x     | 0–2, then none     | under 0.8 s |
-| 5,000–9,000    | 2       | 0.5–0.9x   | 0.15–0.7x          | 2–3 s       |
-| 9,000–15,000   | 2       | 0.95–1.05x | 0.1–0.95x          | 2–3 s       |
-| 9,000–20,000   | 3       | 0.55–1x    | 0.1–0.9x           | 5–7 s       |
-| 9,000–20,000   | 4       | 0.5–0.9x   | 0.1–0.95x          | 10–20 s     |
-| 20,000 or more | 1–4     | unchanged  | unchanged          | unchanged   |
+| Layout points  | Crossings  | Overlapping points | Time        |
+| -------------- | ---------- | ------------------ | ----------- |
+| under 1,000    | 0.5–1x     | 0–2, then none     | under 0.8 s |
+| 5,000–9,000    | 0.5–0.9x   | 0.15–0.7x          | 2–3 s       |
+| 9,000–15,000   | 0.95–1.05x | 0.1–0.95x          | 2–3 s       |
+| 20,000 or more | unchanged  | unchanged          | unchanged   |
 
 - Without seeds, stress falls to 0.1–0.9x, most on the most linear graphs: long
   chains the preset leaves curled into C and S shapes come out straight.
@@ -157,6 +156,14 @@ against the quality's Bandage preset:
 - More fixed iterations pull a seeded backbone a little further from its seeds:
   a few degrees of turn, and up to 1.4x the residual of a similarity fit to the
   seeds
+- From 9,000 to 20,000 points, quality 3's and 4's presets already get most of
+  what `'scaled'` gets at those qualities: against the quality 2 preset on
+  MICB-KIR, the quality 3 preset draws 0.77x the crossings and 0.15x the
+  overlapping points, and `'scaled'` 0.71x and 0.11x
+- Below about 2,800 points every quality from 2 to 4 reaches the 240 and 120
+  caps, so they draw the same: the quality is a time budget
+- The budget counts the whole graph, so a small component added to a graph near
+  its budget changes every component's iterations
 - Times are wall time with four layouts running at once, so read them as ±30%
 
 ## Rebuilding `src/bandage-layout.js`
