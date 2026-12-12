@@ -239,6 +239,15 @@ arch, so FMMM does not start that stretch's loop lying across the reference.
 BandageNG seeds nothing, so where these seeds apply its picture differs from
 ours.
 
+FMMM reads the seeds only at its coarsest multilevel graph, which is about 50
+points (`minGraphSize`). Each coarser graph places a sun where the sun's seed is
+(`Multilevel::create_suns_and_planets`), but on the way back down
+`Multilevel::find_initial_placement_for_level` places each planet and moon from
+its sun's and neighbours' current positions, and never from its own seed. So a
+seeded layout keeps the coarse shape of the seeds and no finer detail, and
+nothing holds the reference on its line below the coarsest level. bandage-core
+corrects this afterwards: it stretches the seeds and runs `orientToReference`.
+
 - Send `rotateComponents: false` with seeds, because FMMM otherwise turns each
   component to the angle of least area and packing may tip it a further 90
   degrees. With the option off, FMMM still packs the components
