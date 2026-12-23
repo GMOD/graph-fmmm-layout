@@ -31,9 +31,11 @@ if [ ! -f "$BUILD/libOGDF.a" ]; then
     (cd "$BUILD" &&
         cmake .. -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
             -DOGDF_SEPARATE_TESTS=OFF \
-            -DCMAKE_CXX_FLAGS="$FLAGS" &&
-        make -j"$(nproc)" OGDF)
+            -DCMAKE_CXX_FLAGS="$FLAGS")
 fi
+# Every time: a library older than vendor/ogdf's headers has other class sizes,
+# and the driver linked against it corrupts the heap.
+make -C "$BUILD" -j"${JOBS:-$(nproc)}" OGDF
 
 mkdir -p "$OUT"
 g++ $FLAGS -std=c++17 \

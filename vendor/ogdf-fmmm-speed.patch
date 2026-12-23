@@ -1,0 +1,1175 @@
+diff --git a/include/ogdf/energybased/fmmm/NewMultipoleMethod.h b/include/ogdf/energybased/fmmm/NewMultipoleMethod.h
+index e1eaaff..84ee01a 100644
+--- a/include/ogdf/energybased/fmmm/NewMultipoleMethod.h
++++ b/include/ogdf/energybased/fmmm/NewMultipoleMethod.h
+@@ -40,6 +40,7 @@
+ #include <ogdf/energybased/fmmm/new_multipole_method/QuadTreeNM.h>
+ 
+ #include <complex>
++#include <vector>
+ 
+ namespace ogdf {
+ namespace energybased {
+@@ -343,28 +344,22 @@ private:
+ 	//! The multipole expansion for every particle of leaf_ptr->contained_nodes
+ 	//! (1,0,...) is transformed into a local expansion around the center of *ptr_2 and
+ 	//! added to *ptr_2 s local expansion List;precondition: *leaf_ptr is a leaf.
+-	void add_local_expansion_of_leaf(NodeArray<NodeAttributes>& A, QuadTreeNodeNM* leaf_ptr,
+-			QuadTreeNodeNM* act_ptr);
++	void add_local_expansion_of_leaf(QuadTreeNodeNM* leaf_ptr, QuadTreeNodeNM* act_ptr);
+ 
+ 	//! For each leaf v in quad_tree_leaves the force contribution defined by
+ 	//! v.get_local_exp() is calculated and stored in F_local_exp.
+-	void transform_local_exp_to_forces(NodeArray<NodeAttributes>& A,
+-			List<QuadTreeNodeNM*>& quad_tree_leaves, NodeArray<DPoint>& F_local_exp);
++	void transform_local_exp_to_forces(const List<QuadTreeNodeNM*>& quad_tree_leaves);
+ 
+ 	//! For each leaf v in quad_tree_leaves the force contribution defined by all nodes
+ 	//! in v.get_M() is calculated and stored in F_multipole_exp.
+-	void transform_multipole_exp_to_forces(NodeArray<NodeAttributes>& A,
+-			List<QuadTreeNodeNM*>& quad_tree_leaves, NodeArray<DPoint>& F_multipole_exp);
++	void transform_multipole_exp_to_forces(const List<QuadTreeNodeNM*>& quad_tree_leaves);
+ 
+ 	//! For each leaf v in quad_tree_leaves the force contributions from all leaves in
+ 	//! v.get_D1() and v.get_D2() are calculated.
+-	void calculate_neighbourcell_forces(NodeArray<NodeAttributes>& A,
+-			List<QuadTreeNodeNM*>& quad_tree_leaves, NodeArray<DPoint>& F_direct);
++	void calculate_neighbourcell_forces(const List<QuadTreeNodeNM*>& quad_tree_leaves);
+ 
+ 	//! Add repulsive force contributions for each node.
+-	void add_rep_forces(const Graph& G, NodeArray<DPoint>& F_direct,
+-			NodeArray<DPoint>& F_multipole_exp, NodeArray<DPoint>& F_local_exp,
+-			NodeArray<DPoint>& F_rep);
++	void add_rep_forces(const List<QuadTreeNodeNM*>& quad_tree_leaves, NodeArray<DPoint>& F_rep);
+ 
+ 	//! Init BK -matrix for values n, k in 0 to t.
+ 	void init_binko(int t);
+@@ -375,6 +370,34 @@ private:
+ 	//! Returns n over k.
+ 	double binko(int n, int k);
+ 
++	template<typename F>
++	void for_particle_pairs(int begin, int end, F f) const;
++
++	//! @{
++	//! The particles of the leaves, leaf after leaf, and the force on each
++
++	std::vector<double> particle_x, particle_y;
++	std::vector<double> direct_x, direct_y; //!< by calculate_neighbourcell_forces
++	std::vector<double> multipole_x, multipole_y; //!< by transform_multipole_exp_to_forces
++	std::vector<double> local_x, local_y; //!< by transform_local_exp_to_forces
++
++	//! @}
++	//! @{
++	//! Tables and scratch space of the expansions' translations, precision rounded up to
++	//! a multiple of two per row
++
++	std::vector<double> binko_rows; //!< binko(s + k - 1, k - 1) for s = 1, 2, ... in row k
++	std::vector<double> sum_re, sum_im;
++	std::vector<std::complex<double>> center_shift; //!< powers of a shift between centers
++
++	//! @}
++	//! @{
++	//! Scratch lists of calculate_local_expansions_and_WSPRLS, done with before it recurses
++
++	std::vector<QuadTreeNodeNM*> candidates, separated, separated_leaves;
++
++	//! @}
++
+ 	//! Returns the way to construct the reduced tree
+ 	FMMMOptions::ReducedTreeConstruction tree_construction_way() const {
+ 		return _tree_construction_way;
+diff --git a/include/ogdf/energybased/fmmm/PairForces.h b/include/ogdf/energybased/fmmm/PairForces.h
+new file mode 100644
+index 0000000..f23d807
+--- /dev/null
++++ b/include/ogdf/energybased/fmmm/PairForces.h
+@@ -0,0 +1,129 @@
++/** \file
++ * \brief Repulsive forces between particles held in contiguous arrays, two at a
++ * time.
++ *
++ * Not part of upstream OGDF: see native/README.md, "Vendored OGDF".
++ *
++ * Every operation here is one IEEE add, multiply, divide or square root, in the
++ * order numexcept::f_rep_u_on_v and its callers did them one pair at a time, so
++ * the forces are the same to the last bit with or without SIMD.
++ */
++
++#pragma once
++
++#include <ogdf/energybased/fmmm/numexcept.h>
++
++#include <cmath>
++#include <cstring>
++
++namespace ogdf {
++namespace energybased {
++namespace fmmm {
++
++//! Two doubles; a wasm f64x2 under -msimd128, SSE2 or two scalars elsewhere
++typedef double Double2 __attribute__((vector_size(16)));
++
++inline Double2 load2(const double* p) {
++	Double2 v;
++	std::memcpy(&v, p, sizeof v);
++	return v;
++}
++
++inline void store2(double* p, Double2 v) { std::memcpy(p, &v, sizeof v); }
++
++inline bool both_within(Double2 v, double low, double high) {
++	const auto within = (v >= low) & (v <= high);
++#ifdef __clang__
++	return __builtin_reduce_and(within) != 0;
++#else
++	return (within[0] & within[1]) != 0;
++#endif
++}
++
++inline Double2 sqrt2(Double2 v) {
++#ifdef __clang__
++	return __builtin_elementwise_sqrt(v);
++#else
++	return Double2 {std::sqrt(v[0]), std::sqrt(v[1])};
++#endif
++}
++
++//! Which side of f_rep_u_on_v(u, v) the particles of the array are on; it
++//! matters only where f_rep_u_on_v draws random numbers, which displace u
++enum class ArraySide { U, V };
++
++//! Adds the repulsion between the particle at \p p and the \p n particles at
++//! (\p x, \p y) to \p f_p and, when \p Mutual, to (\p fx, \p fy)
++template<ArraySide side, bool Mutual>
++inline void add_pair_forces(const DPoint& p, DPoint& f_p, const double* x, const double* y,
++		double* fx, double* fy, int n) {
++	// Pairs outside these go through f_rep_u_on_v, which draws random numbers for
++	// two particles that DPoint's == calls equal, up to 1e-6 apart in x and in y,
++	// and for those beyond f_rep_near_machine_precision's limits
++	const double farthest = 1e+300 * 1e-190;
++	const double nearest = 1e-5;
++
++	double f_p_x = f_p.m_x;
++	double f_p_y = f_p.m_y;
++
++	auto one = [&](int i) {
++		const DPoint q(x[i], y[i]);
++		const double d_x = p.m_x - q.m_x;
++		const double d_y = p.m_y - q.m_y;
++		const double d = std::sqrt(d_x * d_x + d_y * d_y);
++		const double scalar = 1 / d / d;
++		DPoint f_p_i = d >= nearest && d <= farthest ? DPoint(scalar * d_x, scalar * d_y)
++				: side == ArraySide::U ? numexcept::f_rep_u_on_v(q, p)
++										: DPoint(0, 0) - numexcept::f_rep_u_on_v(p, q);
++		f_p_x += f_p_i.m_x;
++		f_p_y += f_p_i.m_y;
++		if (Mutual) {
++			fx[i] -= f_p_i.m_x;
++			fy[i] -= f_p_i.m_y;
++		}
++	};
++
++	const Double2 p_x = {p.m_x, p.m_x};
++	const Double2 p_y = {p.m_y, p.m_y};
++	const Double2 ones = {1, 1};
++	int i = 0;
++	for (; i + 2 <= n; i += 2) {
++		const Double2 d_x = p_x - load2(x + i);
++		const Double2 d_y = p_y - load2(y + i);
++		const Double2 d = sqrt2(d_x * d_x + d_y * d_y);
++		if (__builtin_expect(!both_within(d, nearest, farthest), 0)) {
++			one(i);
++			one(i + 1);
++			continue;
++		}
++		const Double2 scalar = ones / d / d;
++		const Double2 f_x = scalar * d_x;
++		const Double2 f_y = scalar * d_y;
++		f_p_x = f_p_x + f_x[0] + f_x[1];
++		f_p_y = f_p_y + f_y[0] + f_y[1];
++		if (Mutual) {
++			store2(fx + i, load2(fx + i) - f_x);
++			store2(fy + i, load2(fy + i) - f_y);
++		}
++	}
++	if (i < n) {
++		one(i);
++	}
++	f_p.m_x = f_p_x;
++	f_p.m_y = f_p_y;
++}
++
++//! Adds the repulsion between every two of the \p n particles
++inline void add_forces_among(const double* x, const double* y, double* fx, double* fy, int n) {
++	for (int i = 0; i + 1 < n; i++) {
++		DPoint f(fx[i], fy[i]);
++		add_pair_forces<ArraySide::V, true>(DPoint(x[i], y[i]), f, x + i + 1, y + i + 1, fx + i + 1,
++				fy + i + 1, n - i - 1);
++		fx[i] = f.m_x;
++		fy[i] = f.m_y;
++	}
++}
++
++}
++}
++}
+diff --git a/include/ogdf/energybased/fmmm/new_multipole_method/QuadTreeNodeNM.h b/include/ogdf/energybased/fmmm/new_multipole_method/QuadTreeNodeNM.h
+index ee60c78..bfb718d 100644
+--- a/include/ogdf/energybased/fmmm/new_multipole_method/QuadTreeNodeNM.h
++++ b/include/ogdf/energybased/fmmm/new_multipole_method/QuadTreeNodeNM.h
+@@ -71,44 +71,27 @@ public:
+ 
+ 	void set_contained_nodes(List<node>& list) { contained_nodes = list; }
+ 
++	//! Where the contained nodes of a leaf start in the particle arrays of NMM
++	void set_first_particle(int i) { first_particle = i; }
++
+ 	void pushBack_contained_nodes(node v) { contained_nodes.pushBack(v); }
+ 
+ 	node pop_contained_nodes() { return contained_nodes.popFrontRet(); }
+ 
+ 	bool contained_nodes_empty() { return contained_nodes.empty(); }
+ 
+-	void set_I(List<QuadTreeNodeNM*>& list) { I = list; }
++	void set_I(List<QuadTreeNodeNM*>&& list) { I = std::move(list); }
+ 
+-	void set_D1(List<QuadTreeNodeNM*>& list) { D1 = list; }
++	void set_D1(List<QuadTreeNodeNM*>&& list) { D1 = std::move(list); }
+ 
+-	void set_D2(List<QuadTreeNodeNM*>& list) { D2 = list; }
++	void set_D2(List<QuadTreeNodeNM*>&& list) { D2 = std::move(list); }
+ 
+-	void set_M(List<QuadTreeNodeNM*>& list) { M = list; }
++	void set_M(List<QuadTreeNodeNM*>&& list) { M = std::move(list); }
+ 
+-	//! LE[i] is set to local[i] for i = 0 to precision and space for LE is reserved.
+-	void set_locale_exp(Array<std::complex<double>>& local, int precision) {
+-		int i;
+-		LE = new std::complex<double>[precision + 1];
+-		for (i = 0; i <= precision; i++) {
+-			LE[i] = local[i];
+-		}
+-	}
+-
+-	//! ME[i] is set to multi[i] for i = 0 to precision and space for LE is reserved.
+-	void set_multipole_exp(Array<std::complex<double>>& multi, int precision) {
+-		int i;
+-		ME = new std::complex<double>[precision + 1];
+-		for (i = 0; i <= precision; i++) {
+-			ME[i] = multi[i];
+-		}
+-	}
+-
+-	//! ME[i] is set to multi[i] for i = 0 to precision and no space for LE is reserved.
+-	void replace_multipole_exp(Array<std::complex<double>>& multi, int precision) {
+-		int i;
+-		for (i = 0; i <= precision; i++) {
+-			ME[i] = multi[i];
+-		}
++	//! Reserves space for ME and LE, all coefficients 0
++	void init_expansions(int precision) {
++		ME = new std::complex<double>[precision + 1]();
++		LE = new std::complex<double>[precision + 1]();
+ 	}
+ 
+ 	void set_father_ptr(QuadTreeNodeNM* f) { father_ptr = f; }
+@@ -156,13 +139,17 @@ public:
+ 
+ 	void get_contained_nodes(List<node>& list) const { list = contained_nodes; }
+ 
+-	void get_I(List<QuadTreeNodeNM*>& list) const { list = I; }
++	const List<node>& get_contained_nodes() const { return contained_nodes; }
+ 
+-	void get_D1(List<QuadTreeNodeNM*>& list) const { list = D1; }
++	int get_first_particle() const { return first_particle; }
+ 
+-	void get_D2(List<QuadTreeNodeNM*>& list) const { list = D2; }
++	const List<QuadTreeNodeNM*>& get_I() const { return I; }
+ 
+-	void get_M(List<QuadTreeNodeNM*>& list) const { list = M; }
++	const List<QuadTreeNodeNM*>& get_D1() const { return D1; }
++
++	const List<QuadTreeNodeNM*>& get_D2() const { return D2; }
++
++	const List<QuadTreeNodeNM*>& get_M() const { return M; }
+ 
+ 	QuadTreeNodeNM* get_father_ptr() const { return father_ptr; }
+ 
+@@ -187,6 +174,7 @@ private:
+ 	std::complex<double> Sm_center; //!< center of the small cell
+ 	std::complex<double>* ME; //!< Multipole Expansion terms
+ 	std::complex<double>* LE; //!< Locale Expansion terms
++	int first_particle = 0; //!< index of the first contained node in NMM's arrays
+ 	List<node> contained_nodes; //!< list of nodes of G that are contained in this
+ 	//! QuadTreeNode  (emty if it is not a leave of
+ 	//! the ModQuadTree
+diff --git a/src/ogdf/energybased/FMMMLayout.cpp b/src/ogdf/energybased/FMMMLayout.cpp
+index 7e6af69..d8a2e4f 100644
+--- a/src/ogdf/energybased/FMMMLayout.cpp
++++ b/src/ogdf/energybased/FMMMLayout.cpp
+@@ -1256,13 +1256,37 @@ double FMMMLayout::get_average_forcevector_length(Graph& G, NodeArray<DPoint>& F
+ 	return lengthsum;
+ }
+ 
+-void FMMMLayout::prevent_oscillations(Graph& G, NodeArray<DPoint>& F,
+-		NodeArray<DPoint>& last_node_movement, int iter) {
++// The factor depends on the 30 degree sector the angle between the two movements
++// falls in and is symmetric about 180 degrees, so the cosine picks it. Within
++// 1e-6 of a sector's edge, or for a product out of range, the angle decides, as
++// it did for every node upstream: the factor is the same one.
++static double oscillation_factor(const DPoint& force_old, const DPoint& force_new,
++		double norm_product) {
++	const double cosine =
++			(force_old.m_x * force_new.m_x + force_old.m_y * force_new.m_y) / norm_product;
++	const double edges[] = {0.8660254037844386, 0.5, 0.0, -0.5, -0.8660254037844386};
++	const double sector_factors[] = {2.0, 1.5, 1.0, 0.66666666, 0.5, 0.33333333};
++	const double margin = 1e-6;
++
++	if (norm_product > 1e-200 && norm_product < 1e200) {
++		int sector = 0;
++		while (sector < 5 && cosine < edges[sector] - margin) {
++			sector++;
++		}
++		if (sector == 5 || cosine > edges[sector] + margin) {
++			return sector_factors[sector];
++		}
++	}
++
+ 	const double pi_times_1_over_6 = 0.52359878;
+ 	const double factors[] = {2.0, 2.0, 1.5, 1.0, 0.66666666, 0.5, 0.33333333, 0.33333333, 0.5,
+ 			0.66666666, 1.0, 1.5, 2.0, 2.0};
+-	const DPoint nullpoint(0, 0);
++	const double fi = DPoint(0, 0).angle(force_old, force_new);
++	return factors[int(std::ceil(fi / pi_times_1_over_6))];
++}
+ 
++void FMMMLayout::prevent_oscillations(Graph& G, NodeArray<DPoint>& F,
++		NodeArray<DPoint>& last_node_movement, int iter) {
+ 	if (iter > 1) { // usual case
+ 		for (node v : G.nodes) {
+ 			const DPoint force_new(F[v]);
+@@ -1270,8 +1294,7 @@ void FMMMLayout::prevent_oscillations(Graph& G, NodeArray<DPoint>& F,
+ 			const double norm_new = F[v].norm();
+ 			const double norm_old = last_node_movement[v].norm();
+ 			if (norm_new > 0 && norm_old > 0) {
+-				const double fi = nullpoint.angle(force_old, force_new);
+-				const double factor = factors[int(std::ceil(fi / pi_times_1_over_6))];
++				const double factor = oscillation_factor(force_old, force_new, norm_old * norm_new);
+ 				const double quot = norm_old * factor / norm_new;
+ 				if (quot < 1.0) {
+ 					F[v].m_x = quot * F[v].m_x;
+diff --git a/src/ogdf/energybased/fmmm/FruchtermanReingold.cpp b/src/ogdf/energybased/fmmm/FruchtermanReingold.cpp
+index 7c633bf..08cd6cf 100644
+--- a/src/ogdf/energybased/fmmm/FruchtermanReingold.cpp
++++ b/src/ogdf/energybased/fmmm/FruchtermanReingold.cpp
+@@ -31,8 +31,11 @@
+ 
+ #include <ogdf/basic/Array2D.h>
+ #include <ogdf/energybased/fmmm/FruchtermanReingold.h>
++#include <ogdf/energybased/fmmm/PairForces.h>
+ #include <ogdf/energybased/fmmm/common.h>
+ 
++#include <vector>
++
+ namespace ogdf {
+ namespace energybased {
+ namespace fmmm {
+@@ -42,28 +45,22 @@ FruchtermanReingold::FruchtermanReingold() { grid_quotient(2); }
+ void FruchtermanReingold::calculate_exact_repulsive_forces(const Graph& G,
+ 		NodeArray<NodeAttributes>& A, NodeArray<DPoint>& F_rep) {
+ 	//naive algorithm by Fruchterman & Reingold
+-	DPoint nullpoint(0, 0);
+-	int node_number = G.numberOfNodes();
+-	Array<node> array_of_the_nodes(node_number + 1);
++	const int n = G.numberOfNodes();
++	std::vector<double> x(n), y(n), fx(n, 0), fy(n, 0);
+ 
++	int i = 0;
+ 	for (node v : G.nodes) {
+-		F_rep[v] = nullpoint;
++		x[i] = A[v].get_x();
++		y[i] = A[v].get_y();
++		i++;
+ 	}
+ 
+-	int counter = 1;
+-	for (node v : G.nodes) {
+-		array_of_the_nodes[counter] = v;
+-		counter++;
+-	}
++	add_forces_among(x.data(), y.data(), fx.data(), fy.data(), n);
+ 
+-	for (int i = 1; i < node_number; i++) {
+-		for (int j = i + 1; j <= node_number; j++) {
+-			node u = array_of_the_nodes[i];
+-			node v = array_of_the_nodes[j];
+-			DPoint f_rep_u_on_v = numexcept::f_rep_u_on_v(A[u].get_position(), A[v].get_position());
+-			F_rep[v] += f_rep_u_on_v;
+-			F_rep[u] -= f_rep_u_on_v;
+-		}
++	i = 0;
++	for (node v : G.nodes) {
++		F_rep[v] = DPoint(fx[i], fy[i]);
++		i++;
+ 	}
+ }
+ 
+diff --git a/src/ogdf/energybased/fmmm/NewMultipoleMethod.cpp b/src/ogdf/energybased/fmmm/NewMultipoleMethod.cpp
+index e109f7a..a3721f3 100644
+--- a/src/ogdf/energybased/fmmm/NewMultipoleMethod.cpp
++++ b/src/ogdf/energybased/fmmm/NewMultipoleMethod.cpp
+@@ -31,6 +31,7 @@
+ 
+ 
+ #include <ogdf/energybased/fmmm/NewMultipoleMethod.h>
++#include <ogdf/energybased/fmmm/PairForces.h>
+ #include <ogdf/energybased/fmmm/common.h>
+ 
+ #define MIN_BOX_LENGTH 1e-300
+@@ -41,14 +42,6 @@ namespace fmmm {
+ 
+ using std::complex;
+ 
+-// Error-Handling for complex logarithm
+-static inline complex<double> log(complex<double> z) {
+-	if (std::real(z) <= 0 && std::imag(z) == 0) { // no cont. compl. log fct exists
+-		return std::log(z + 0.0000001);
+-	}
+-	return std::log(z);
+-}
+-
+ //! Returned state for traverse()
+ struct ParticleListState {
+ 	//! Left particle list is empty
+@@ -117,16 +110,10 @@ void NewMultipoleMethod::calculate_repulsive_forces(const Graph& G, NodeArray<No
+ void NewMultipoleMethod::calculate_repulsive_forces_by_NMM(const Graph& G,
+ 		NodeArray<NodeAttributes>& A, NodeArray<DPoint>& F_rep) {
+ 	QuadTreeNM T;
+-	NodeArray<DPoint> F_direct(G);
+-	NodeArray<DPoint> F_local_exp(G);
+-	NodeArray<DPoint> F_multipole_exp(G);
+ 	List<QuadTreeNodeNM*> quad_tree_leaves;
+ 
+-	// initializations
+-	for (node v : G.nodes) {
+-		F_direct[v] = F_local_exp[v] = F_multipole_exp[v] = DPoint(0, 0);
+-	}
+-
++	particle_x.clear();
++	particle_y.clear();
+ 	quad_tree_leaves.clear();
+ 	switch (tree_construction_way()) {
+ 	case FMMMOptions::ReducedTreeConstruction::PathByPath:
+@@ -138,10 +125,10 @@ void NewMultipoleMethod::calculate_repulsive_forces_by_NMM(const Graph& G,
+ 
+ 	form_multipole_expansions(A, T, quad_tree_leaves);
+ 	calculate_local_expansions_and_WSPRLS(A, T.get_root_ptr());
+-	transform_local_exp_to_forces(A, quad_tree_leaves, F_local_exp);
+-	transform_multipole_exp_to_forces(A, quad_tree_leaves, F_multipole_exp);
+-	calculate_neighbourcell_forces(A, quad_tree_leaves, F_direct);
+-	add_rep_forces(G, F_direct, F_multipole_exp, F_local_exp, F_rep);
++	transform_local_exp_to_forces(quad_tree_leaves);
++	transform_multipole_exp_to_forces(quad_tree_leaves);
++	calculate_neighbourcell_forces(quad_tree_leaves);
++	add_rep_forces(quad_tree_leaves, F_rep);
+ 
+ 	delete_red_quad_tree_and_count_treenodes(T);
+ }
+@@ -1171,18 +1158,16 @@ bool NewMultipoleMethod::find_smallest_quad(NodeArray<NodeAttributes>& A, QuadTr
+ 		std::cout<<"Error NewMultipoleMethod :: find_smallest_quad()"<<std::endl;
+ 	}
+ #endif
+-	List<node> list;
+-	T.get_act_ptr()->get_contained_nodes(list);
+-	node v = list.popFrontRet();
+-	DPoint min(A[v].get_x(), A[v].get_y());
++	const List<node>& list = T.get_act_ptr()->get_contained_nodes();
++	DPoint min(A[list.front()].get_position());
+ 	DPoint max(min);
+ 
+-	while (!list.empty()) {
+-		v = list.popFrontRet();
+-		Math::updateMin(min.m_x, A[v].get_x());
+-		Math::updateMax(max.m_x, A[v].get_x());
+-		Math::updateMin(min.m_y, A[v].get_y());
+-		Math::updateMax(max.m_y, A[v].get_y());
++	for (node v : list) {
++		const DPoint pos = A[v].get_position();
++		Math::updateMin(min.m_x, pos.m_x);
++		Math::updateMax(max.m_x, pos.m_x);
++		Math::updateMin(min.m_y, pos.m_y);
++		Math::updateMax(max.m_y, pos.m_y);
+ 	}
+ 	if (min != max) {
+ 		find_small_cell(T.get_act_ptr(), min, max);
+@@ -1385,15 +1370,7 @@ void NewMultipoleMethod::form_multipole_expansion_of_subtree(NodeArray<NodeAttri
+ }
+ 
+ inline void NewMultipoleMethod::init_expansion_Lists(QuadTreeNodeNM* act_ptr) {
+-	int i;
+-	Array<complex<double>> nulList(precision() + 1);
+-
+-	for (i = 0; i <= precision(); i++) {
+-		nulList[i] = 0;
+-	}
+-
+-	act_ptr->set_multipole_exp(nulList, precision());
+-	act_ptr->set_locale_exp(nulList, precision());
++	act_ptr->init_expansions(precision());
+ }
+ 
+ void NewMultipoleMethod::set_center(QuadTreeNodeNM* act_ptr) {
+@@ -1418,68 +1395,61 @@ void NewMultipoleMethod::set_center(QuadTreeNodeNM* act_ptr) {
+ 
+ void NewMultipoleMethod::form_multipole_expansion_of_leaf_node(NodeArray<NodeAttributes>& A,
+ 		QuadTreeNodeNM* act_ptr) {
+-	complex<double> Q(0, 0);
+-	complex<double> z_0 = act_ptr->get_Sm_center(); //center of actual box
+-	Array<complex<double>> coef(precision() + 1);
+-	complex<double> z_v_minus_z_0_over_k;
+-	List<node> nodes_in_box;
++	const complex<double> z_0 = act_ptr->get_Sm_center(); //center of actual box
++	complex<double>* coef = act_ptr->get_multipole_exp();
+ 
+-	act_ptr->get_contained_nodes(nodes_in_box);
++	act_ptr->set_first_particle(int(particle_x.size()));
++	coef[0] = double(act_ptr->get_contained_nodes().size());
+ 
+-	Q += nodes_in_box.size();
+-	coef[0] = Q;
++	for (node v : act_ptr->get_contained_nodes()) {
++		const complex<double> z_v(A[v].get_x(), A[v].get_y());
++		particle_x.push_back(z_v.real());
++		particle_y.push_back(z_v.imag());
+ 
+-	for (int i = 1; i <= precision(); i++) {
+-		coef[i] = complex<double>(0, 0);
+-	}
+-
+-	for (node v : nodes_in_box) {
+-		complex<double> z_v(A[v].get_x(), A[v].get_y());
+-		z_v_minus_z_0_over_k = z_v - z_0;
++		const complex<double> z = z_v - z_0;
++		complex<double> z_over_k = z;
+ 		for (int k = 1; k <= precision(); k++) {
+-			coef[k] += ((double(-1)) * z_v_minus_z_0_over_k) / double(k);
+-			z_v_minus_z_0_over_k *= z_v - z_0;
++			coef[k] += ((double(-1)) * z_over_k) / double(k);
++			z_over_k *= z;
+ 		}
+ 	}
+-	act_ptr->replace_multipole_exp(coef, precision());
+ }
+ 
+ void NewMultipoleMethod::add_shifted_expansion_to_father_expansion(QuadTreeNodeNM* act_ptr) {
+ 	QuadTreeNodeNM* father_ptr = act_ptr->get_father_ptr();
+-	complex<double> sum;
+-	complex<double> z_0, z_1;
+-	Array<complex<double>> z_0_minus_z_1_over(precision() + 1);
++	const int p = precision();
++	const complex<double>* from = act_ptr->get_multipole_exp();
++	complex<double>* to = father_ptr->get_multipole_exp();
++	const complex<double> z = act_ptr->get_Sm_center() - father_ptr->get_Sm_center();
++	complex<double>* shift = center_shift.data();
+ 
+-	z_1 = father_ptr->get_Sm_center();
+-	z_0 = act_ptr->get_Sm_center();
+-	father_ptr->get_multipole_exp()[0] += act_ptr->get_multipole_exp()[0];
++	to[0] += from[0];
+ 
+-	//init z_0_minus_z_1_over
+-	z_0_minus_z_1_over[0] = 1;
+-	for (int i = 1; i <= precision(); i++) {
+-		z_0_minus_z_1_over[i] = z_0_minus_z_1_over[i - 1] * (z_0 - z_1);
++	shift[0] = 1;
++	for (int i = 1; i <= p; i++) {
++		shift[i] = shift[i - 1] * z;
+ 	}
+ 
+-	for (int k = 1; k <= precision(); k++) {
+-		sum = (act_ptr->get_multipole_exp()[0] * (double(-1)) * z_0_minus_z_1_over[k]) / double(k);
++	for (int k = 1; k <= p; k++) {
++		complex<double> sum = (from[0] * (double(-1)) * shift[k]) / double(k);
+ 		for (int s = 1; s <= k; s++) {
+-			sum += act_ptr->get_multipole_exp()[s] * z_0_minus_z_1_over[k - s] * binko(k - 1, s - 1);
++			sum += from[s] * shift[k - s] * binko(k - 1, s - 1);
+ 		}
+-		father_ptr->get_multipole_exp()[k] += sum;
++		to[k] += sum;
+ 	}
+ }
+ 
+ void NewMultipoleMethod::calculate_local_expansions_and_WSPRLS(NodeArray<NodeAttributes>& A,
+ 		QuadTreeNodeNM* act_node_ptr) {
+-	List<QuadTreeNodeNM*> I, L, L2, E, D1, D2, M;
++	List<QuadTreeNodeNM*> I, D1, D2;
++	std::vector<QuadTreeNodeNM*>& E = candidates;
++	std::vector<QuadTreeNodeNM*>& L = separated;
++	std::vector<QuadTreeNodeNM*>& L2 = separated_leaves;
+ 	QuadTreeNodeNM* selected_node_ptr;
+ 
+-	I.clear();
++	E.clear();
+ 	L.clear();
+ 	L2.clear();
+-	D1.clear();
+-	D2.clear();
+-	M.clear();
+ 
+ 	//Step 1: calculate Lists I (min. ill sep. set), L (interaction List of well sep.
+ 	//nodes , they are used to form the Local Expansions from the multipole expansions),
+@@ -1491,62 +1461,56 @@ void NewMultipoleMethod::calculate_local_expansions_and_WSPRLS(NodeArray<NodeAtt
+ 
+ 	//special case: act_node is the root of T
+ 	if (act_node_ptr->is_root()) {
+-		E.clear();
+ 		if (act_node_ptr->child_lt_exists()) {
+-			E.pushBack(act_node_ptr->get_child_lt_ptr());
++			E.push_back(act_node_ptr->get_child_lt_ptr());
+ 		}
+ 		if (act_node_ptr->child_rt_exists()) {
+-			E.pushBack(act_node_ptr->get_child_rt_ptr());
++			E.push_back(act_node_ptr->get_child_rt_ptr());
+ 		}
+ 		if (act_node_ptr->child_lb_exists()) {
+-			E.pushBack(act_node_ptr->get_child_lb_ptr());
++			E.push_back(act_node_ptr->get_child_lb_ptr());
+ 		}
+ 		if (act_node_ptr->child_rb_exists()) {
+-			E.pushBack(act_node_ptr->get_child_rb_ptr());
++			E.push_back(act_node_ptr->get_child_rb_ptr());
+ 		}
+ 	} else { //usual case: act_node is an interior node of T
+ 		const QuadTreeNodeNM* father_ptr = act_node_ptr->get_father_ptr();
+-		father_ptr->get_D1(E); //bordering leaves of father
+-		father_ptr->get_I(I); //min ill sep. nodes of father
+-
+-		for (QuadTreeNodeNM* ptr : I) {
+-			E.pushBack(ptr);
++		for (QuadTreeNodeNM* ptr : father_ptr->get_D1()) { //bordering leaves of father
++			E.push_back(ptr);
++		}
++		for (QuadTreeNodeNM* ptr : father_ptr->get_I()) { //min ill sep. nodes of father
++			E.push_back(ptr);
+ 		}
+-		I.clear();
+ 	}
+ 
+-	while (!E.empty()) {
+-		selected_node_ptr = E.popFrontRet();
++	for (size_t next = 0; next < E.size(); next++) {
++		selected_node_ptr = E[next];
+ 		if (well_separated(act_node_ptr, selected_node_ptr)) {
+-			L.pushBack(selected_node_ptr);
++			L.push_back(selected_node_ptr);
+ 		} else if (act_node_ptr->get_Sm_level() < selected_node_ptr->get_Sm_level()) {
+ 			I.pushBack(selected_node_ptr);
+ 		} else if (!selected_node_ptr->is_leaf()) {
+ 			if (selected_node_ptr->child_lt_exists()) {
+-				E.pushBack(selected_node_ptr->get_child_lt_ptr());
++				E.push_back(selected_node_ptr->get_child_lt_ptr());
+ 			}
+ 			if (selected_node_ptr->child_rt_exists()) {
+-				E.pushBack(selected_node_ptr->get_child_rt_ptr());
++				E.push_back(selected_node_ptr->get_child_rt_ptr());
+ 			}
+ 			if (selected_node_ptr->child_lb_exists()) {
+-				E.pushBack(selected_node_ptr->get_child_lb_ptr());
++				E.push_back(selected_node_ptr->get_child_lb_ptr());
+ 			}
+ 			if (selected_node_ptr->child_rb_exists()) {
+-				E.pushBack(selected_node_ptr->get_child_rb_ptr());
++				E.push_back(selected_node_ptr->get_child_rb_ptr());
+ 			}
+ 		} else if (bordering(act_node_ptr, selected_node_ptr)) {
+ 			D1.pushBack(selected_node_ptr);
+ 		} else if (selected_node_ptr != act_node_ptr && act_node_ptr->is_leaf()) {
+ 			D2.pushBack(selected_node_ptr); //direct calculation (no errors produced)
+ 		} else if (selected_node_ptr != act_node_ptr && !act_node_ptr->is_leaf()) {
+-			L2.pushBack(selected_node_ptr);
++			L2.push_back(selected_node_ptr);
+ 		}
+ 	}
+ 
+-	act_node_ptr->set_I(I);
+-	act_node_ptr->set_D1(D1);
+-	act_node_ptr->set_D2(D2);
+-
+ 	// Step 2: add local expansions from father(act_node_ptr) and calculate locale
+ 	// expansions for all nodes in L
+ 	if (!act_node_ptr->is_root()) {
+@@ -1560,11 +1524,13 @@ void NewMultipoleMethod::calculate_local_expansions_and_WSPRLS(NodeArray<NodeAtt
+ 	// Step 3: calculate locale expansions for all nodes in D2 (simpler than in Step 2)
+ 
+ 	for (QuadTreeNodeNM* ptr : L2) {
+-		add_local_expansion_of_leaf(A, ptr, act_node_ptr);
++		add_local_expansion_of_leaf(ptr, act_node_ptr);
+ 	}
+ 
+ 	// Step 4: recursive calls if act_node is not a leaf
+ 	if (!act_node_ptr->is_leaf()) {
++		act_node_ptr->set_I(std::move(I));
++		act_node_ptr->set_D1(std::move(D1));
+ 		if (act_node_ptr->child_lt_exists()) {
+ 			calculate_local_expansions_and_WSPRLS(A, act_node_ptr->get_child_lt_ptr());
+ 		}
+@@ -1580,8 +1546,7 @@ void NewMultipoleMethod::calculate_local_expansions_and_WSPRLS(NodeArray<NodeAtt
+ 	} else { // *act_node_ptr is a leaf
+ 		// Step 5: WSPRLS(Well Separateness Preserving Refinement of leaf surroundings)
+ 		// if act_node is a leaf then calculate the list D1,D2 and M from I and D1
+-		act_node_ptr->get_D1(D1);
+-		act_node_ptr->get_D2(D2);
++		List<QuadTreeNodeNM*> M;
+ 
+ 		while (!I.empty()) {
+ 			selected_node_ptr = I.popFrontRet();
+@@ -1609,9 +1574,9 @@ void NewMultipoleMethod::calculate_local_expansions_and_WSPRLS(NodeArray<NodeAtt
+ 				M.pushBack(selected_node_ptr);
+ 			}
+ 		}
+-		act_node_ptr->set_D1(D1);
+-		act_node_ptr->set_D2(D2);
+-		act_node_ptr->set_M(M);
++		act_node_ptr->set_D1(std::move(D1));
++		act_node_ptr->set_D2(std::move(D2));
++		act_node_ptr->set_M(std::move(M));
+ 	}
+ }
+ 
+@@ -1707,230 +1672,263 @@ bool NewMultipoleMethod::bordering(QuadTreeNodeNM* node_1_ptr, QuadTreeNodeNM* n
+ void NewMultipoleMethod::add_shifted_local_exp_of_parent(QuadTreeNodeNM* node_ptr) {
+ 	QuadTreeNodeNM* father_ptr = node_ptr->get_father_ptr();
+ 
+-	complex<double> z_0 = father_ptr->get_Sm_center();
+-	complex<double> z_1 = node_ptr->get_Sm_center();
+-	Array<complex<double>> z_1_minus_z_0_over(precision() + 1);
++	const int p = precision();
++	const complex<double>* from = father_ptr->get_local_exp();
++	complex<double>* to = node_ptr->get_local_exp();
++	const complex<double> z = node_ptr->get_Sm_center() - father_ptr->get_Sm_center();
++	complex<double>* shift = center_shift.data();
+ 
+-	//init z_1_minus_z_0_over
+-	z_1_minus_z_0_over[0] = 1;
+-	for (int i = 1; i <= precision(); i++) {
+-		z_1_minus_z_0_over[i] = z_1_minus_z_0_over[i - 1] * (z_1 - z_0);
++	shift[0] = 1;
++	for (int i = 1; i <= p; i++) {
++		shift[i] = shift[i - 1] * z;
+ 	}
+ 
+-
+-	for (int k = 0; k <= precision(); k++) {
++	for (int k = 1; k <= p; k++) { // no force reads coefficient 0
+ 		complex<double> sum(0, 0);
+-		for (int n = k; n <= precision(); n++) {
+-			sum += binko(n, k) * father_ptr->get_local_exp()[n] * z_1_minus_z_0_over[n - k];
++		for (int n = k; n <= p; n++) {
++			sum += binko(n, k) * from[n] * shift[n - k];
+ 		}
+-		node_ptr->get_local_exp()[k] += sum;
++		to[k] += sum;
+ 	}
+ }
+ 
++// Calls f(i, x, y, lanes) for the particles from begin to end, two at a time; the
++// last of an odd number comes with itself and one lane to use
++template<typename F>
++void NewMultipoleMethod::for_particle_pairs(int begin, int end, F f) const {
++	const double* x = particle_x.data();
++	const double* y = particle_y.data();
++	int i = begin;
++	for (; i + 2 <= end; i += 2) {
++		f(i, load2(x + i), load2(y + i), 2);
++	}
++	if (i < end) {
++		f(i, Double2 {x[i], x[i]}, Double2 {y[i], y[i]}, 1);
++	}
++}
++
++// The expansions below leave out coefficient 0, the potential at the center: the
++// forces are the derivative and never read it, and it costs a complex logarithm.
++
+ void NewMultipoleMethod::add_local_expansion(QuadTreeNodeNM* ptr_0, QuadTreeNodeNM* ptr_1) {
+-	complex<double> z_0 = ptr_0->get_Sm_center();
+-	complex<double> z_1 = ptr_1->get_Sm_center();
+-	complex<double> sum;
+-	complex<double> factor;
+-	complex<double> z_1_minus_z_0_over_k;
+-	complex<double> z_1_minus_z_0_over_s;
+-	complex<double> pow_minus_1_s_plus_1;
+-	complex<double> pow_minus_1_s;
++	const int p = precision();
++	const int row = (p + 1) & ~1;
++	const complex<double>* ME = ptr_0->get_multipole_exp();
++	complex<double>* LE = ptr_1->get_local_exp();
++	const complex<double> z = ptr_1->get_Sm_center() - ptr_0->get_Sm_center();
+ 
+-	sum = ptr_0->get_multipole_exp()[0] * log(z_1 - z_0);
+-
+-	z_1_minus_z_0_over_k = z_1 - z_0;
+-	for (int k = 1; k <= precision(); k++) {
+-		sum += ptr_0->get_multipole_exp()[k] / z_1_minus_z_0_over_k;
+-		z_1_minus_z_0_over_k *= z_1 - z_0;
++	// sum[s] = sum over k of binko(s + k - 1, k - 1) * ME[k] / z^k, two s at a time
++	double* re = sum_re.data();
++	double* im = sum_im.data();
++	for (int s = 0; s < row; s++) {
++		re[s] = im[s] = 0;
+ 	}
+-	ptr_1->get_local_exp()[0] += sum;
+-
+-	z_1_minus_z_0_over_s = z_1 - z_0;
+-	for (int s = 1; s <= precision(); s++) {
+-		pow_minus_1_s_plus_1 = (((s + 1) % 2 == 0) ? 1 : -1);
+-		pow_minus_1_s = ((pow_minus_1_s_plus_1 == double(1)) ? -1 : 1);
+-		sum = pow_minus_1_s_plus_1 * ptr_0->get_multipole_exp()[0]
+-				/ (z_1_minus_z_0_over_s * double(s));
+-		factor = pow_minus_1_s / z_1_minus_z_0_over_s;
+-		z_1_minus_z_0_over_s *= z_1 - z_0;
+-		complex<double> sum_2(0, 0);
+-
+-		z_1_minus_z_0_over_k = z_1 - z_0;
+-		for (int k = 1; k <= precision(); k++) {
+-			sum_2 += binko(s + k - 1, k - 1) * ptr_0->get_multipole_exp()[k] / z_1_minus_z_0_over_k;
+-			z_1_minus_z_0_over_k *= z_1 - z_0;
++	complex<double> z_over_k = z;
++	for (int k = 1; k <= p; k++) {
++		const double c = z_over_k.real();
++		const double d = z_over_k.imag();
++		const double norm = c * c + d * d;
++		const Double2 cc = {c, c}, dd = {d, d}, nn = {norm, norm};
++		const Double2 a = {ME[k].real(), ME[k].real()};
++		const Double2 b = {ME[k].imag(), ME[k].imag()};
++		const double* binko_row = &binko_rows[(k - 1) * row];
++		for (int s = 0; s < row; s += 2) {
++			const Double2 bin = load2(binko_row + s);
++			const Double2 num_re = bin * a;
++			const Double2 num_im = bin * b;
++			store2(re + s, load2(re + s) + (num_re * cc + num_im * dd) / nn);
++			store2(im + s, load2(im + s) + (num_im * cc - num_re * dd) / nn);
+ 		}
+-		ptr_1->get_local_exp()[s] += sum + factor * sum_2;
++		z_over_k *= z;
++	}
++
++	complex<double> z_over_s = z;
++	for (int s = 1; s <= p; s++) {
++		const double sign = s % 2 == 0 ? 1 : -1; // (-1)^s
++		const complex<double> sum = -sign * ME[0] / (z_over_s * double(s));
++		const complex<double> factor = sign / z_over_s;
++		LE[s] += sum + factor * complex<double>(re[s - 1], im[s - 1]);
++		z_over_s *= z;
+ 	}
+ }
+ 
+-void NewMultipoleMethod::add_local_expansion_of_leaf(NodeArray<NodeAttributes>& A,
+-		QuadTreeNodeNM* ptr_0, QuadTreeNodeNM* ptr_1) {
+-	List<node> contained_nodes;
+-	double multipole_0_of_v = 1; //only the first coefficient is not zero
+-	complex<double> z_1 = ptr_1->get_Sm_center();
+-	complex<double> z_1_minus_z_0_over_s;
+-	complex<double> pow_minus_1_s_plus_1;
++void NewMultipoleMethod::add_local_expansion_of_leaf(QuadTreeNodeNM* ptr_0, QuadTreeNodeNM* ptr_1) {
++	const complex<double> z_1 = ptr_1->get_Sm_center();
++	complex<double>* LE = ptr_1->get_local_exp();
++	const int begin = ptr_0->get_first_particle();
++	const int end = begin + ptr_0->get_contained_nodes().size();
+ 
+-	ptr_0->get_contained_nodes(contained_nodes);
+-
+-	for (node v : contained_nodes) {
++	for (int i = begin; i < end; i++) {
+ 		//set position of v as center ( (1,0,....,0) are the multipole coefficients at v)
+-		complex<double> z_0(A[v].get_x(), A[v].get_y());
++		const complex<double> z = z_1 - complex<double>(particle_x[i], particle_y[i]);
+ 
+-		//now transform multipole_0_of_v to the locale expansion around z_1
+-		ptr_1->get_local_exp()[0] += multipole_0_of_v * log(z_1 - z_0);
+-		z_1_minus_z_0_over_s = z_1 - z_0;
++		//now transform (1,0,...,0) to the locale expansion around z_1
++		complex<double> z_over_s = z;
+ 		for (int s = 1; s <= precision(); s++) {
+-			pow_minus_1_s_plus_1 = (((s + 1) % 2 == 0) ? 1 : -1);
+-			ptr_1->get_local_exp()[s] +=
+-					pow_minus_1_s_plus_1 * multipole_0_of_v / (z_1_minus_z_0_over_s * double(s));
+-			z_1_minus_z_0_over_s *= z_1 - z_0;
++			LE[s] += (s % 2 == 0 ? -1.0 : 1.0) / (z_over_s * double(s));
++			z_over_s *= z;
+ 		}
+ 	}
+ }
+ 
+-void NewMultipoleMethod::transform_local_exp_to_forces(NodeArray<NodeAttributes>& A,
+-		List<QuadTreeNodeNM*>& quad_tree_leaves, NodeArray<DPoint>& F_local_exp) {
+-	complex<double> sum;
+-	complex<double> complex_null(0, 0);
+-	complex<double> z_0;
+-	complex<double> z_v_minus_z_0_over_k_minus_1;
+-	DPoint force_vector;
+-
++void NewMultipoleMethod::transform_local_exp_to_forces(
++		const List<QuadTreeNodeNM*>& quad_tree_leaves) {
+ 	//calculate derivative of the potential polynom (= local expansion at leaf nodes)
+ 	//and evaluate it for each node in contained_nodes()
+ 	//and transform the complex number back to the real-world, to obtain the force
+ 
+-	for (const QuadTreeNodeNM* leaf_ptr : quad_tree_leaves) {
+-		List<node> contained_nodes;
+-		leaf_ptr->get_contained_nodes(contained_nodes);
+-		z_0 = leaf_ptr->get_Sm_center();
++	local_x.resize(particle_x.size());
++	local_y.resize(particle_x.size());
+ 
+-		for (node v : contained_nodes) {
+-			complex<double> z_v(A[v].get_x(), A[v].get_y());
+-			sum = complex_null;
+-			z_v_minus_z_0_over_k_minus_1 = 1;
++	for (const QuadTreeNodeNM* leaf_ptr : quad_tree_leaves) {
++		const complex<double> z_0 = leaf_ptr->get_Sm_center();
++		const complex<double>* LE = leaf_ptr->get_local_exp();
++		const int begin = leaf_ptr->get_first_particle();
++		const int end = begin + leaf_ptr->get_contained_nodes().size();
++
++		for_particle_pairs(begin, end, [&](int i, Double2 x, Double2 y, int lanes) {
++			const Double2 c = x - z_0.real();
++			const Double2 d = y - z_0.imag();
++			Double2 sum_x = {0, 0}, sum_y = {0, 0};
++			Double2 pow_x = {1, 1}, pow_y = {0, 0}; // z^(k - 1)
+ 			for (int k = 1; k <= precision(); k++) {
+-				sum += double(k) * leaf_ptr->get_local_exp()[k] * z_v_minus_z_0_over_k_minus_1;
+-				z_v_minus_z_0_over_k_minus_1 *= z_v - z_0;
++				const double a = LE[k].real() * double(k);
++				const double b = LE[k].imag() * double(k);
++				sum_x += a * pow_x - b * pow_y;
++				sum_y += a * pow_y + b * pow_x;
++				const Double2 next_x = pow_x * c - pow_y * d;
++				pow_y = pow_x * d + pow_y * c;
++				pow_x = next_x;
+ 			}
+-			force_vector.m_x = sum.real();
+-			force_vector.m_y = (-1) * sum.imag();
+-			F_local_exp[v] = force_vector;
+-		}
++			for (int lane = 0; lane < lanes; lane++) {
++				local_x[i + lane] = sum_x[lane];
++				local_y[i + lane] = -sum_y[lane];
++			}
++		});
+ 	}
+ }
+ 
+-void NewMultipoleMethod::transform_multipole_exp_to_forces(NodeArray<NodeAttributes>& A,
+-		List<QuadTreeNodeNM*>& quad_tree_leaves, NodeArray<DPoint>& F_multipole_exp) {
+-	complex<double> sum;
+-	complex<double> z_0;
+-	complex<double> z_v_minus_z_0_over_minus_k_minus_1;
+-	DPoint force_vector;
+-
++void NewMultipoleMethod::transform_multipole_exp_to_forces(
++		const List<QuadTreeNodeNM*>& quad_tree_leaves) {
+ 	//for each leaf u in the M-List of an actual leaf v do:
+ 	//calculate derivative of the multipole expansion function at u
+ 	//and evaluate it for each node in v.get_contained_nodes()
+ 	//and transform the complex number back to the real-world, to obtain the force
+ 
+-	for (QuadTreeNodeNM* act_leaf_ptr : quad_tree_leaves) {
+-		List<node> act_contained_nodes;
+-		act_leaf_ptr->get_contained_nodes(act_contained_nodes);
++	multipole_x.assign(particle_x.size(), 0);
++	multipole_y.assign(particle_x.size(), 0);
+ 
+-		List<QuadTreeNodeNM*> M;
+-		act_leaf_ptr->get_M(M);
++	for (const QuadTreeNodeNM* act_leaf_ptr : quad_tree_leaves) {
++		const int begin = act_leaf_ptr->get_first_particle();
++		const int end = begin + act_leaf_ptr->get_contained_nodes().size();
+ 
+-		for (const QuadTreeNodeNM* M_node_ptr : M) {
+-			z_0 = M_node_ptr->get_Sm_center();
+-			for (node v : act_contained_nodes) {
+-				complex<double> z_v(A[v].get_x(), A[v].get_y());
+-				z_v_minus_z_0_over_minus_k_minus_1 = 1.0 / (z_v - z_0);
+-				sum = M_node_ptr->get_multipole_exp()[0] * z_v_minus_z_0_over_minus_k_minus_1;
++		for (const QuadTreeNodeNM* M_node_ptr : act_leaf_ptr->get_M()) {
++			const complex<double> z_0 = M_node_ptr->get_Sm_center();
++			const complex<double>* ME = M_node_ptr->get_multipole_exp();
+ 
++			for_particle_pairs(begin, end, [&](int i, Double2 x, Double2 y, int lanes) {
++				const Double2 c = x - z_0.real();
++				const Double2 d = y - z_0.imag();
++				const Double2 norm = c * c + d * d;
++				Double2 pow_x = c / norm, pow_y = -d / norm; // z^-(k + 1)
++				Double2 sum_x = ME[0].real() * pow_x;
++				Double2 sum_y = ME[0].real() * pow_y;
+ 				for (int k = 1; k <= precision(); k++) {
+-					z_v_minus_z_0_over_minus_k_minus_1 /= z_v - z_0;
+-					sum -= double(k) * M_node_ptr->get_multipole_exp()[k]
+-							* z_v_minus_z_0_over_minus_k_minus_1;
++					const Double2 next_x = (pow_x * c + pow_y * d) / norm;
++					pow_y = (pow_y * c - pow_x * d) / norm;
++					pow_x = next_x;
++					const double a = ME[k].real() * double(k);
++					const double b = ME[k].imag() * double(k);
++					sum_x -= a * pow_x - b * pow_y;
++					sum_y -= a * pow_y + b * pow_x;
+ 				}
+-				force_vector.m_x = sum.real();
+-				force_vector.m_y = (-1) * sum.imag();
+-				F_multipole_exp[v] = F_multipole_exp[v] + force_vector;
+-			}
++				for (int lane = 0; lane < lanes; lane++) {
++					multipole_x[i + lane] += sum_x[lane];
++					multipole_y[i + lane] += -sum_y[lane];
++				}
++			});
+ 		}
+ 	}
+ }
+ 
+-void NewMultipoleMethod::calculate_neighbourcell_forces(NodeArray<NodeAttributes>& A,
+-		List<QuadTreeNodeNM*>& quad_tree_leaves, NodeArray<DPoint>& F_direct) {
+-	List<node> act_contained_nodes, neighbour_contained_nodes, non_neighbour_contained_nodes;
+-	List<QuadTreeNodeNM*> neighboured_leaves;
+-	List<QuadTreeNodeNM*> non_neighboured_leaves;
+-	double act_leaf_boxlength, neighbour_leaf_boxlength;
+-	DPoint act_leaf_dlc, neighbour_leaf_dlc;
++void NewMultipoleMethod::calculate_neighbourcell_forces(
++		const List<QuadTreeNodeNM*>& quad_tree_leaves) {
++	const double* x = particle_x.data();
++	const double* y = particle_y.data();
++	direct_x.assign(particle_x.size(), 0);
++	direct_y.assign(particle_x.size(), 0);
++	double* fx = direct_x.data();
++	double* fy = direct_y.data();
+ 
+-	for (QuadTreeNodeNM* act_leaf : quad_tree_leaves) {
+-		act_leaf->get_contained_nodes(act_contained_nodes);
++	for (const QuadTreeNodeNM* act_leaf : quad_tree_leaves) {
++		const int begin = act_leaf->get_first_particle();
++		const int size = act_leaf->get_contained_nodes().size();
++		const int end = begin + size;
+ 
+-		if (act_contained_nodes.size() <= particles_in_leaves()) { // usual case
+-			// Step 1: calculate forces inside act_contained_nodes
+-			calculate_forces_inside_contained_nodes(F_direct, A, act_contained_nodes);
++		if (size <= particles_in_leaves()) { // usual case
++			// Step 1: calculate forces inside the leaf
++			add_forces_among(x + begin, y + begin, fx + begin, fy + begin, size);
+ 
+-			//Step 2: calculated forces to nodes in act_contained_nodes() of
+-			//leaf_ptr->get_D1()
++			//Step 2: calculated forces to nodes in the leaves of D1
+ 
+-			act_leaf->get_D1(neighboured_leaves);
+-			act_leaf_boxlength = act_leaf->get_Sm_boxlength();
+-			act_leaf_dlc = act_leaf->get_Sm_downleftcorner();
++			const double act_leaf_boxlength = act_leaf->get_Sm_boxlength();
++			const DPoint act_leaf_dlc = act_leaf->get_Sm_downleftcorner();
+ 
+-			for (const QuadTreeNodeNM* neighbour_leaf : neighboured_leaves) {
++			for (const QuadTreeNodeNM* neighbour_leaf : act_leaf->get_D1()) {
+ 				//forget boxes that have already been looked at
+ 
+-				neighbour_leaf_boxlength = neighbour_leaf->get_Sm_boxlength();
+-				neighbour_leaf_dlc = neighbour_leaf->get_Sm_downleftcorner();
++				const double neighbour_leaf_boxlength = neighbour_leaf->get_Sm_boxlength();
+ 
+ 				if ((act_leaf_boxlength > neighbour_leaf_boxlength)
+ 						|| (act_leaf_boxlength == neighbour_leaf_boxlength
+-								&& act_leaf_dlc < neighbour_leaf_dlc)) {
+-					neighbour_leaf->get_contained_nodes(neighbour_contained_nodes);
++								&& act_leaf_dlc < neighbour_leaf->get_Sm_downleftcorner())) {
++					const int u = neighbour_leaf->get_first_particle();
++					const int u_size = neighbour_leaf->get_contained_nodes().size();
+ 
+-					for (node v : act_contained_nodes) {
+-						for (node u : neighbour_contained_nodes) {
+-							DPoint f_rep_u_on_v = numexcept::f_rep_u_on_v(A[u].get_position(),
+-									A[v].get_position());
+-							F_direct[v] += f_rep_u_on_v;
+-							F_direct[u] -= f_rep_u_on_v;
+-						}
++					for (int v = begin; v < end; v++) {
++						DPoint f(fx[v], fy[v]);
++						add_pair_forces<ArraySide::U, true>(DPoint(x[v], y[v]), f, x + u, y + u,
++								fx + u, fy + u, u_size);
++						fx[v] = f.m_x;
++						fy[v] = f.m_y;
+ 					}
+ 				}
+ 			}
+ 
+-			//Step 3: calculated forces to nodes in act_contained_nodes() of
+-			//leaf_ptr->get_D2()
++			//Step 3: calculated forces from nodes in the leaves of D2
+ 
+-			act_leaf->get_D2(non_neighboured_leaves);
+-			for (const QuadTreeNodeNM* non_neighbour_leaf : non_neighboured_leaves) {
+-				non_neighbour_leaf->get_contained_nodes(non_neighbour_contained_nodes);
+-				for (node v : act_contained_nodes) {
+-					for (node u : non_neighbour_contained_nodes) {
+-						F_direct[v] +=
+-								numexcept::f_rep_u_on_v(A[u].get_position(), A[v].get_position());
+-					}
++			for (const QuadTreeNodeNM* non_neighbour_leaf : act_leaf->get_D2()) {
++				const int u = non_neighbour_leaf->get_first_particle();
++				const int u_size = non_neighbour_leaf->get_contained_nodes().size();
++
++				for (int v = begin; v < end; v++) {
++					DPoint f(fx[v], fy[v]);
++					add_pair_forces<ArraySide::U, false>(DPoint(x[v], y[v]), f, x + u, y + u,
++							nullptr, nullptr, u_size);
++					fx[v] = f.m_x;
++					fy[v] = f.m_y;
+ 				}
+ 			}
+ 		} else { // special case (more than particles_in_leaves() particles in this leaf)
+-			for (node v : act_contained_nodes) {
+-				F_direct[v] += numexcept::f_rep_u_on_v(A[v].get_position(), A[v].get_position());
++			for (int v = begin; v < end; v++) {
++				const DPoint pos(x[v], y[v]);
++				const DPoint f = numexcept::f_rep_u_on_v(pos, pos);
++				fx[v] += f.m_x;
++				fy[v] += f.m_y;
+ 			}
+ 		}
+ 	}
+ }
+ 
+-inline void NewMultipoleMethod::add_rep_forces(const Graph& G, NodeArray<DPoint>& F_direct,
+-		NodeArray<DPoint>& F_multipole_exp, NodeArray<DPoint>& F_local_exp, NodeArray<DPoint>& F_rep) {
+-	for (node v : G.nodes) {
+-		F_rep[v] = F_direct[v] + F_local_exp[v] + F_multipole_exp[v];
++inline void NewMultipoleMethod::add_rep_forces(const List<QuadTreeNodeNM*>& quad_tree_leaves,
++		NodeArray<DPoint>& F_rep) {
++	for (const QuadTreeNodeNM* leaf_ptr : quad_tree_leaves) {
++		int i = leaf_ptr->get_first_particle();
++		for (node v : leaf_ptr->get_contained_nodes()) {
++			F_rep[v] = DPoint(direct_x[i] + local_x[i] + multipole_x[i],
++					direct_y[i] + local_y[i] + multipole_y[i]);
++			i++;
++		}
+ 	}
+ }
+ 
+@@ -1954,6 +1952,18 @@ void NewMultipoleMethod::init_binko(int t) {
+ 			BK[i][j] = BK[i - 1][j - 1] + BK[i - 1][j];
+ 		}
+ 	}
++
++	const int p = precision();
++	const int row = (p + 1) & ~1;
++	binko_rows.assign(p * row, 0);
++	for (int k = 1; k <= p; k++) {
++		for (int s = 1; s <= p; s++) {
++			binko_rows[(k - 1) * row + s - 1] = binko(s + k - 1, k - 1);
++		}
++	}
++	sum_re.resize(row);
++	sum_im.resize(row);
++	center_shift.resize(p + 1);
+ }
+ 
+ inline void NewMultipoleMethod::free_binko() {

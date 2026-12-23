@@ -71,44 +71,27 @@ public:
 
 	void set_contained_nodes(List<node>& list) { contained_nodes = list; }
 
+	//! Where the contained nodes of a leaf start in the particle arrays of NMM
+	void set_first_particle(int i) { first_particle = i; }
+
 	void pushBack_contained_nodes(node v) { contained_nodes.pushBack(v); }
 
 	node pop_contained_nodes() { return contained_nodes.popFrontRet(); }
 
 	bool contained_nodes_empty() { return contained_nodes.empty(); }
 
-	void set_I(List<QuadTreeNodeNM*>& list) { I = list; }
+	void set_I(List<QuadTreeNodeNM*>&& list) { I = std::move(list); }
 
-	void set_D1(List<QuadTreeNodeNM*>& list) { D1 = list; }
+	void set_D1(List<QuadTreeNodeNM*>&& list) { D1 = std::move(list); }
 
-	void set_D2(List<QuadTreeNodeNM*>& list) { D2 = list; }
+	void set_D2(List<QuadTreeNodeNM*>&& list) { D2 = std::move(list); }
 
-	void set_M(List<QuadTreeNodeNM*>& list) { M = list; }
+	void set_M(List<QuadTreeNodeNM*>&& list) { M = std::move(list); }
 
-	//! LE[i] is set to local[i] for i = 0 to precision and space for LE is reserved.
-	void set_locale_exp(Array<std::complex<double>>& local, int precision) {
-		int i;
-		LE = new std::complex<double>[precision + 1];
-		for (i = 0; i <= precision; i++) {
-			LE[i] = local[i];
-		}
-	}
-
-	//! ME[i] is set to multi[i] for i = 0 to precision and space for LE is reserved.
-	void set_multipole_exp(Array<std::complex<double>>& multi, int precision) {
-		int i;
-		ME = new std::complex<double>[precision + 1];
-		for (i = 0; i <= precision; i++) {
-			ME[i] = multi[i];
-		}
-	}
-
-	//! ME[i] is set to multi[i] for i = 0 to precision and no space for LE is reserved.
-	void replace_multipole_exp(Array<std::complex<double>>& multi, int precision) {
-		int i;
-		for (i = 0; i <= precision; i++) {
-			ME[i] = multi[i];
-		}
+	//! Reserves space for ME and LE, all coefficients 0
+	void init_expansions(int precision) {
+		ME = new std::complex<double>[precision + 1]();
+		LE = new std::complex<double>[precision + 1]();
 	}
 
 	void set_father_ptr(QuadTreeNodeNM* f) { father_ptr = f; }
@@ -156,13 +139,17 @@ public:
 
 	void get_contained_nodes(List<node>& list) const { list = contained_nodes; }
 
-	void get_I(List<QuadTreeNodeNM*>& list) const { list = I; }
+	const List<node>& get_contained_nodes() const { return contained_nodes; }
 
-	void get_D1(List<QuadTreeNodeNM*>& list) const { list = D1; }
+	int get_first_particle() const { return first_particle; }
 
-	void get_D2(List<QuadTreeNodeNM*>& list) const { list = D2; }
+	const List<QuadTreeNodeNM*>& get_I() const { return I; }
 
-	void get_M(List<QuadTreeNodeNM*>& list) const { list = M; }
+	const List<QuadTreeNodeNM*>& get_D1() const { return D1; }
+
+	const List<QuadTreeNodeNM*>& get_D2() const { return D2; }
+
+	const List<QuadTreeNodeNM*>& get_M() const { return M; }
 
 	QuadTreeNodeNM* get_father_ptr() const { return father_ptr; }
 
@@ -187,6 +174,7 @@ private:
 	std::complex<double> Sm_center; //!< center of the small cell
 	std::complex<double>* ME; //!< Multipole Expansion terms
 	std::complex<double>* LE; //!< Locale Expansion terms
+	int first_particle = 0; //!< index of the first contained node in NMM's arrays
 	List<node> contained_nodes; //!< list of nodes of G that are contained in this
 	//! QuadTreeNode  (emty if it is not a leave of
 	//! the ModQuadTree

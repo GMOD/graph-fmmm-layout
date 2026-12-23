@@ -16,10 +16,10 @@ if(NOT EMSCRIPTEN)
 endif()
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3 -s WASM=1 -s ALLOW_MEMORY_GROWTH=1")
-# Match the flag libOGDF.a is built with; scripts/build-wasm.sh says why. Both
+# Match the flags libOGDF.a is built with; scripts/build-wasm.sh says why. Both
 # have to agree, or the two halves of the engine divide complex numbers
 # differently.
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fcx-limited-range")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fcx-limited-range -msimd128")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -s MODULARIZE=1 -s EXPORT_ES6=1")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -s EXPORT_NAME='createBandageLayoutModule'")
 # Not 'node', even though scripts/smoke-wasm.mjs drives the engine under node:
@@ -35,10 +35,10 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -s SINGLE_FILE=1")
 include_directories(${CMAKE_SOURCE_DIR}/include)
 include_directories(${OGDF_DIR}/include)
 include_directories(${OGDF_DIR}/build-wasm/include)
-link_directories(${OGDF_DIR}/build-wasm)
 
 add_executable(bandage-layout src/graphlayout.cpp src/bindings.cpp)
-target_link_libraries(bandage-layout OGDF)
+# By path, so that make relinks when the library changes; it does not track -lOGDF
+target_link_libraries(bandage-layout ${OGDF_DIR}/build-wasm/libOGDF.a)
 set_target_properties(bandage-layout PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
     SUFFIX ".js"

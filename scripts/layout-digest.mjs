@@ -267,6 +267,46 @@ for (const [graphName, graph] of GRAPHS) {
   }
 }
 
+// Seeds that put particles within 1e-6 of each other, which OGDF counts as the
+// same place and pushes apart at random: a chain all but stacked on one point,
+// and segments end to end, whose joins differ only by rounding
+function touching(n, seedX) {
+  const { nodes, edges } = fragmented(n, 1)
+  return {
+    nodes: nodes.map((node, i) => ({ ...node, x: seedX(i), y: 0 })),
+    edges,
+  }
+}
+const END_TO_END_SCALE = 20_000
+const endToEndX = i => {
+  let x = 0.1
+  for (let j = 0; j < i; j++) {
+    x += ((500 + j * 37) * END_TO_END_SCALE) / 1e6
+  }
+  return x
+}
+for (const [name, graph] of [
+  ['stacked(10)', touching(10, i => i * 1e-7)],
+  ['stacked(300)', touching(300, i => i * 1e-9)],
+  ['end to end(60)', touching(60, endToEndX)],
+  ['end to end(300)', touching(300, endToEndX)],
+]) {
+  for (const quality of [0, 2, 4]) {
+    await report(
+      `${name.padEnd(19)} ${'touching'.padEnd(13)} q${quality} seeded`,
+      graph,
+      {
+        quality,
+        rotateComponents: false,
+        nodeLengthPerMegabase: END_TO_END_SCALE,
+        minimumNodeLength: 5,
+        edgeLength: 5,
+        nodeSegmentLength: 20,
+      },
+    )
+  }
+}
+
 // iterations: 'scaled'
 for (const [graphName, graph] of GRAPHS) {
   const scale = bandageAutoScale(graph, 0)

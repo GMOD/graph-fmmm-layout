@@ -57,6 +57,9 @@ const { nodePositions } = await fmmmLayout({
 - A node with `x`/`y` starts there, and the engine switches FMMM to keep
   positions. Pass `rotateComponents: false` with seeds
 
+The engine uses wasm SIMD, so it needs Chrome 91, Firefox 89, Safari 16.4 or
+Node 16.4, or later.
+
 ## Docs
 
 - [Bandage layout engine](native/README.md): the C++ port and the vendored OGDF

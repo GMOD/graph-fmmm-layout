@@ -59,10 +59,14 @@ fi
 #
 # It must reach libOGDF.a, not just the engine, since that is where the complex
 # arithmetic lives.
-OGDF_CXX_FLAGS="-fcx-limited-range"
+#
+# -msimd128 gives the force loops two doubles per instruction. Wasm SIMD's
+# double arithmetic is IEEE's, so it moves no coordinate either. -mrelaxed-simd
+# would: its fused multiply-add rounds once or twice depending on the CPU.
+OGDF_CXX_FLAGS="-fcx-limited-range -msimd128"
 
-# Rebuild OGDF when the flags change, not only when the library is missing.
-# Skipping on presence alone silently links a stale libOGDF.a built with
+# Configure OGDF from scratch when the flags change, not only when the library is
+# missing. Skipping on presence alone silently links a stale libOGDF.a built with
 # different arithmetic, and the artifact is committed — so a rebuild that
 # quietly used the wrong one would produce a drawing nobody could reproduce.
 FLAG_STAMP="$OGDF_DIR/build-wasm/.cxxflags"
@@ -74,10 +78,12 @@ if [ ! -f "$OGDF_DIR/build-wasm/libOGDF.a" ] ||
     (cd "$OGDF_DIR/build-wasm" &&
         emcmake cmake .. -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
             -DOGDF_SEPARATE_TESTS=OFF \
-            -DCMAKE_CXX_FLAGS="$OGDF_CXX_FLAGS" &&
-        emmake make -j"$(nproc)")
+            -DCMAKE_CXX_FLAGS="$OGDF_CXX_FLAGS")
     echo "$OGDF_CXX_FLAGS" > "$FLAG_STAMP"
 fi
+# Every time, since vendor/ogdf has edits of ours and a stale library would link
+# without a word. Only the OGDF target: the engine links nothing else.
+emmake make -C "$OGDF_DIR/build-wasm" -j"${JOBS:-$(nproc)}" OGDF
 
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"

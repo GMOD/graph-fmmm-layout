@@ -7,7 +7,8 @@
   https://github.com/cmdcolin/BandageNG-web (`bandage-layout-js/`). See
   [Differences from BandageNG](#differences-from-bandageng)
 - `vendor/ogdf` holds OGDF `elderberry-202309` with
-  `vendor/ogdf-emscripten.patch` applied. See [Vendored OGDF](#vendored-ogdf)
+  `vendor/ogdf-emscripten.patch` and `vendor/ogdf-fmmm-speed.patch` applied. See
+  [Vendored OGDF](#vendored-ogdf)
 
 ## Differences from BandageNG
 
@@ -179,8 +180,8 @@ esbuild leaves it alone and a consumer can load it as a lazy chunk.
 - The build needs the Emscripten SDK installed and downloads nothing. It
   compiles the vendored OGDF to `libOGDF.a` and links the engine against it
 - A build from scratch takes about four minutes on 16 cores, and seconds once
-  `libOGDF.a` exists. The script rebuilds `libOGDF.a` only when it is missing or
-  its compiler flags changed
+  `libOGDF.a` exists. The script reconfigures OGDF when its compiler flags
+  change, and otherwise recompiles only the OGDF sources that changed
 - `OGDF_DIR` points the script at another OGDF tree, for testing an upstream
   bump
 - `pnpm build` needs no OGDF, because it copies the committed engine
@@ -281,11 +282,60 @@ native OGDF:
 g++ -fsyntax-only -Ivendor/ogdf/include -Ivendor/ogdf/build-wasm/include native/src/graphlayout.cpp
 ```
 
+## Speed
+
+`vendor/ogdf-fmmm-speed.patch` and `-msimd128` make a force-directed layout
+2.1–2.5x as fast and move no coordinate: every case of
+`scripts/layout-digest.mjs` is identical to the engine before them. Measured on
+2026-12-23 in Node 24, CPU time, fastest of several interleaved runs, at
+bandage-core's settings with no seeds:
+
+| Graph                | Layout points | Quality | Before  | After   | Gain |
+| -------------------- | ------------- | ------- | ------- | ------- | ---- |
+| E. coli rGFA slice   | 594           | 2       | 129 ms  | 51 ms   | 2.5x |
+| HPRC GAP571          | 1,101         | 2       | 283 ms  | 114 ms  | 2.5x |
+| pggb chrY palindrome | 3,062         | 2       | 754 ms  | 296 ms  | 2.5x |
+| odgi C4              | 6,640         | 2       | 1674 ms | 792 ms  | 2.1x |
+| odgi C4              | 6,640         | 4       | 7120 ms | 3302 ms | 2.2x |
+| odgi DRB1-3123       | 17,369        | 2       | 5383 ms | 2307 ms | 2.3x |
+
+The machine was busy, so read the times against each other and not as absolute.
+
+- **Contiguous particles.** Each quadtree leaf's particles sit side by side in
+  arrays, where OGDF copied a linked list of nodes per leaf and looked up each
+  position through it. This and the next two points give 2.1x with no SIMD
+- **No unused potential.** Coefficient 0 of a local expansion is the potential,
+  and the forces are its derivative, so OGDF computed a complex logarithm per
+  translation that nothing read
+- **Fewer `atan2` calls.** `prevent_oscillations` needs only the 30 degree
+  sector of an angle, which the cosine gives except within 1e-6 of an edge
+- **Two lanes.** `PairForces.h`, the multipole-to-local translation and the
+  evaluation of both expansions work on two doubles at a time
+
+What keeps the coordinates identical, for a later change to these loops:
+
+- Wasm SIMD's double add, multiply, divide and square root round as the scalar
+  ones do, so only the order of operations matters. The loops add each force in
+  the order OGDF did
+- The random numbers must be drawn in the same order. `f_rep_u_on_v` draws some
+  for two particles within 1e-6 of each other, since OGDF's `==` on points has
+  that tolerance, so a pair of lanes closer than 1e-5 falls back to it. Seeds
+  that lay segments end to end put particles that close, and the digest's
+  `touching` rows cover them
+- `-mrelaxed-simd` is out: its fused multiply-add rounds differently from one
+  CPU to the next, so the same graph would draw differently on two machines
+- Repulsion as `d / |d|²`, with no square root, was 7–11% faster again. It
+  rounds differently, which redraws every force-directed figure
+
+Every browser with wasm SIMD can run the engine: Chrome 91, Firefox 89 and
+Safari 16.4 or later. An older one fails to compile the module.
+
 ## Vendored OGDF
 
 `vendor/ogdf` holds OGDF, the library FMMM comes from, at upstream tag
 `elderberry-202309` of <https://github.com/ogdf/ogdf> with
-`vendor/ogdf-emscripten.patch` already applied.
+`vendor/ogdf-emscripten.patch` and `vendor/ogdf-fmmm-speed.patch` already
+applied.
 
 - With OGDF vendored, the build needs only this repo and the Emscripten SDK, and
   builds against a known OGDF version. The tree takes 26 MB on disk and about 4
@@ -294,10 +344,12 @@ g++ -fsyntax-only -Ivendor/ogdf/include -Ivendor/ogdf/build-wasm/include native/
 - OGDF is GPL (`vendor/ogdf/LICENSE_GPL_v2.txt`,
   `vendor/ogdf/LICENSE_GPL_v3.txt`), so this package is GPL-3.0-or-later
 
-### The patch
+### The patches
 
-A stock `elderberry-202309` does not build for wasm. OGDF adds `-march=native`
-for any compiler that identifies as GNU or Clang, and emcc is Clang:
+`ogdf-fmmm-speed.patch` rewrites FMMM's force loops and changes no result. See
+[Speed](#speed). `ogdf-emscripten.patch` is what the build needs: a stock
+`elderberry-202309` does not build for wasm. OGDF adds `-march=native` for any
+compiler that identifies as GNU or Clang, and emcc is Clang:
 
 ```
 clang++: error: unsupported option '-march=' for target 'wasm32-unknown-emscripten'
@@ -308,15 +360,17 @@ clang++: error: unsupported option '-march=' for target 'wasm32-unknown-emscript
 - Hunk 2 adds a `<chrono>` include that newer libc++ no longer provides
   transitively
 - BandageNG's vendored OGDF has the same two hunks. Upstream `elderberry-202309`
-  plus this patch reproduced all 90 cases of `scripts/layout-digest.mjs` with
-  byte-identical coordinates against the artifact built from BandageNG's tree,
-  so the two hunks are the whole difference that affects the layout
+  plus the Emscripten patch reproduced all 90 cases of
+  `scripts/layout-digest.mjs` with byte-identical coordinates against the
+  artifact built from BandageNG's tree, so the two hunks are the whole
+  difference that affects the layout
 
 ### Re-syncing to a newer OGDF
 
 ```console
 git clone --depth 1 --branch <newtag> https://github.com/ogdf/ogdf.git /tmp/ogdf
 patch -p1 --fuzz=0 -d /tmp/ogdf < vendor/ogdf-emscripten.patch   # may need rework
+patch -p1 --fuzz=0 -d /tmp/ogdf < vendor/ogdf-fmmm-speed.patch   # may need rework
 rm -rf /tmp/ogdf/.git && rm -rf vendor/ogdf && mv /tmp/ogdf vendor/ogdf
 pnpm build:wasm
 ```

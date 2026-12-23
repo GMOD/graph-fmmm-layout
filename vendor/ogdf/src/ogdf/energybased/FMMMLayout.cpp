@@ -1256,13 +1256,37 @@ double FMMMLayout::get_average_forcevector_length(Graph& G, NodeArray<DPoint>& F
 	return lengthsum;
 }
 
-void FMMMLayout::prevent_oscillations(Graph& G, NodeArray<DPoint>& F,
-		NodeArray<DPoint>& last_node_movement, int iter) {
+// The factor depends on the 30 degree sector the angle between the two movements
+// falls in and is symmetric about 180 degrees, so the cosine picks it. Within
+// 1e-6 of a sector's edge, or for a product out of range, the angle decides, as
+// it did for every node upstream: the factor is the same one.
+static double oscillation_factor(const DPoint& force_old, const DPoint& force_new,
+		double norm_product) {
+	const double cosine =
+			(force_old.m_x * force_new.m_x + force_old.m_y * force_new.m_y) / norm_product;
+	const double edges[] = {0.8660254037844386, 0.5, 0.0, -0.5, -0.8660254037844386};
+	const double sector_factors[] = {2.0, 1.5, 1.0, 0.66666666, 0.5, 0.33333333};
+	const double margin = 1e-6;
+
+	if (norm_product > 1e-200 && norm_product < 1e200) {
+		int sector = 0;
+		while (sector < 5 && cosine < edges[sector] - margin) {
+			sector++;
+		}
+		if (sector == 5 || cosine > edges[sector] + margin) {
+			return sector_factors[sector];
+		}
+	}
+
 	const double pi_times_1_over_6 = 0.52359878;
 	const double factors[] = {2.0, 2.0, 1.5, 1.0, 0.66666666, 0.5, 0.33333333, 0.33333333, 0.5,
 			0.66666666, 1.0, 1.5, 2.0, 2.0};
-	const DPoint nullpoint(0, 0);
+	const double fi = DPoint(0, 0).angle(force_old, force_new);
+	return factors[int(std::ceil(fi / pi_times_1_over_6))];
+}
 
+void FMMMLayout::prevent_oscillations(Graph& G, NodeArray<DPoint>& F,
+		NodeArray<DPoint>& last_node_movement, int iter) {
 	if (iter > 1) { // usual case
 		for (node v : G.nodes) {
 			const DPoint force_new(F[v]);
@@ -1270,8 +1294,7 @@ void FMMMLayout::prevent_oscillations(Graph& G, NodeArray<DPoint>& F,
 			const double norm_new = F[v].norm();
 			const double norm_old = last_node_movement[v].norm();
 			if (norm_new > 0 && norm_old > 0) {
-				const double fi = nullpoint.angle(force_old, force_new);
-				const double factor = factors[int(std::ceil(fi / pi_times_1_over_6))];
+				const double factor = oscillation_factor(force_old, force_new, norm_old * norm_new);
 				const double quot = norm_old * factor / norm_new;
 				if (quot < 1.0) {
 					F[v].m_x = quot * F[v].m_x;

@@ -27,14 +27,8 @@ jobs:
       - name: Digest the committed engine
         run: node scripts/layout-digest.mjs > /tmp/before.txt
 
-      # OGDF dominates the build and only changes when the vendored tree does,
-      # so key the cache on that tree rather than on a ref.
-      - name: Cache OGDF wasm build
-        uses: actions/cache@v4
-        with:
-          path: vendor/ogdf/build-wasm
-          key: ogdf-wasm-${{ hashFiles('vendor/ogdf/**') }}
-
+      # vendor/ogdf/build-wasm is not cached: its CMake files name the emsdk by a
+      # path that setup-emsdk changes on every run.
       - uses: mymindstorm/setup-emsdk@v14
         with:
           version: latest

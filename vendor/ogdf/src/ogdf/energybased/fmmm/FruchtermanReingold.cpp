@@ -31,7 +31,10 @@
 
 #include <ogdf/basic/Array2D.h>
 #include <ogdf/energybased/fmmm/FruchtermanReingold.h>
+#include <ogdf/energybased/fmmm/PairForces.h>
 #include <ogdf/energybased/fmmm/common.h>
+
+#include <vector>
 
 namespace ogdf {
 namespace energybased {
@@ -42,28 +45,22 @@ FruchtermanReingold::FruchtermanReingold() { grid_quotient(2); }
 void FruchtermanReingold::calculate_exact_repulsive_forces(const Graph& G,
 		NodeArray<NodeAttributes>& A, NodeArray<DPoint>& F_rep) {
 	//naive algorithm by Fruchterman & Reingold
-	DPoint nullpoint(0, 0);
-	int node_number = G.numberOfNodes();
-	Array<node> array_of_the_nodes(node_number + 1);
+	const int n = G.numberOfNodes();
+	std::vector<double> x(n), y(n), fx(n, 0), fy(n, 0);
 
+	int i = 0;
 	for (node v : G.nodes) {
-		F_rep[v] = nullpoint;
+		x[i] = A[v].get_x();
+		y[i] = A[v].get_y();
+		i++;
 	}
 
-	int counter = 1;
-	for (node v : G.nodes) {
-		array_of_the_nodes[counter] = v;
-		counter++;
-	}
+	add_forces_among(x.data(), y.data(), fx.data(), fy.data(), n);
 
-	for (int i = 1; i < node_number; i++) {
-		for (int j = i + 1; j <= node_number; j++) {
-			node u = array_of_the_nodes[i];
-			node v = array_of_the_nodes[j];
-			DPoint f_rep_u_on_v = numexcept::f_rep_u_on_v(A[u].get_position(), A[v].get_position());
-			F_rep[v] += f_rep_u_on_v;
-			F_rep[u] -= f_rep_u_on_v;
-		}
+	i = 0;
+	for (node v : G.nodes) {
+		F_rep[v] = DPoint(fx[i], fy[i]);
+		i++;
 	}
 }
 

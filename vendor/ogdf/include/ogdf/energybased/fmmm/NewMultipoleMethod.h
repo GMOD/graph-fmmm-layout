@@ -40,6 +40,7 @@
 #include <ogdf/energybased/fmmm/new_multipole_method/QuadTreeNM.h>
 
 #include <complex>
+#include <vector>
 
 namespace ogdf {
 namespace energybased {
@@ -343,28 +344,22 @@ private:
 	//! The multipole expansion for every particle of leaf_ptr->contained_nodes
 	//! (1,0,...) is transformed into a local expansion around the center of *ptr_2 and
 	//! added to *ptr_2 s local expansion List;precondition: *leaf_ptr is a leaf.
-	void add_local_expansion_of_leaf(NodeArray<NodeAttributes>& A, QuadTreeNodeNM* leaf_ptr,
-			QuadTreeNodeNM* act_ptr);
+	void add_local_expansion_of_leaf(QuadTreeNodeNM* leaf_ptr, QuadTreeNodeNM* act_ptr);
 
 	//! For each leaf v in quad_tree_leaves the force contribution defined by
 	//! v.get_local_exp() is calculated and stored in F_local_exp.
-	void transform_local_exp_to_forces(NodeArray<NodeAttributes>& A,
-			List<QuadTreeNodeNM*>& quad_tree_leaves, NodeArray<DPoint>& F_local_exp);
+	void transform_local_exp_to_forces(const List<QuadTreeNodeNM*>& quad_tree_leaves);
 
 	//! For each leaf v in quad_tree_leaves the force contribution defined by all nodes
 	//! in v.get_M() is calculated and stored in F_multipole_exp.
-	void transform_multipole_exp_to_forces(NodeArray<NodeAttributes>& A,
-			List<QuadTreeNodeNM*>& quad_tree_leaves, NodeArray<DPoint>& F_multipole_exp);
+	void transform_multipole_exp_to_forces(const List<QuadTreeNodeNM*>& quad_tree_leaves);
 
 	//! For each leaf v in quad_tree_leaves the force contributions from all leaves in
 	//! v.get_D1() and v.get_D2() are calculated.
-	void calculate_neighbourcell_forces(NodeArray<NodeAttributes>& A,
-			List<QuadTreeNodeNM*>& quad_tree_leaves, NodeArray<DPoint>& F_direct);
+	void calculate_neighbourcell_forces(const List<QuadTreeNodeNM*>& quad_tree_leaves);
 
 	//! Add repulsive force contributions for each node.
-	void add_rep_forces(const Graph& G, NodeArray<DPoint>& F_direct,
-			NodeArray<DPoint>& F_multipole_exp, NodeArray<DPoint>& F_local_exp,
-			NodeArray<DPoint>& F_rep);
+	void add_rep_forces(const List<QuadTreeNodeNM*>& quad_tree_leaves, NodeArray<DPoint>& F_rep);
 
 	//! Init BK -matrix for values n, k in 0 to t.
 	void init_binko(int t);
@@ -374,6 +369,34 @@ private:
 
 	//! Returns n over k.
 	double binko(int n, int k);
+
+	template<typename F>
+	void for_particle_pairs(int begin, int end, F f) const;
+
+	//! @{
+	//! The particles of the leaves, leaf after leaf, and the force on each
+
+	std::vector<double> particle_x, particle_y;
+	std::vector<double> direct_x, direct_y; //!< by calculate_neighbourcell_forces
+	std::vector<double> multipole_x, multipole_y; //!< by transform_multipole_exp_to_forces
+	std::vector<double> local_x, local_y; //!< by transform_local_exp_to_forces
+
+	//! @}
+	//! @{
+	//! Tables and scratch space of the expansions' translations, precision rounded up to
+	//! a multiple of two per row
+
+	std::vector<double> binko_rows; //!< binko(s + k - 1, k - 1) for s = 1, 2, ... in row k
+	std::vector<double> sum_re, sum_im;
+	std::vector<std::complex<double>> center_shift; //!< powers of a shift between centers
+
+	//! @}
+	//! @{
+	//! Scratch lists of calculate_local_expansions_and_WSPRLS, done with before it recurses
+
+	std::vector<QuadTreeNodeNM*> candidates, separated, separated_leaves;
+
+	//! @}
 
 	//! Returns the way to construct the reduced tree
 	FMMMOptions::ReducedTreeConstruction tree_construction_way() const {
