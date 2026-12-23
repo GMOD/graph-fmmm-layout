@@ -33,6 +33,8 @@
 
 #include <ogdf/basic/NodeArray.h>
 
+#include <vector>
+
 namespace ogdf {
 
 //! Tells you in constant time if two nodes are adjacent

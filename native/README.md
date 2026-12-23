@@ -362,12 +362,12 @@ clang++: error: unsupported option '-march=' for target 'wasm32-unknown-emscript
 - Hunk 1 drops Clang from that guard. A committed artifact needs it dropped
   anyway, because `-march=native` targets whichever CPU ran the build
 - Hunk 2 adds a `<chrono>` include that newer libc++ no longer provides
-  transitively
-- BandageNG's vendored OGDF has the same two hunks. Upstream `elderberry-202309`
-  plus the Emscripten patch reproduced all 90 cases of
-  `scripts/layout-digest.mjs` with byte-identical coordinates against the
-  artifact built from BandageNG's tree, so the two hunks are the whole
-  difference that affects the layout
+  transitively, and hunks 3 and 4 a `<vector>` one that Emscripten 7 no longer
+  does
+- BandageNG's vendored OGDF has hunks 1 and 2. Upstream `elderberry-202309` plus
+  the Emscripten patch reproduced all 90 cases of `scripts/layout-digest.mjs`
+  with byte-identical coordinates against the artifact built from BandageNG's
+  tree, so those two hunks are the whole difference that affects the layout
 
 ### Re-syncing to a newer OGDF
 

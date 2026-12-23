@@ -24,6 +24,9 @@ bumping to a newer one. See native/README.md.
    transitively, so the file fails to compile. Nothing in the layout path calls
    it; it is in the same translation unit set, so it still has to build.
 
+3. `<vector>`, the same way, from Emscripten 7: `std::vector<bool>` in two files
+   the layout does not call.
+
 --- a/cmake/compiler-specifics.cmake
 +++ b/cmake/compiler-specifics.cmake
 @@ -13,7 +13,7 @@
@@ -45,3 +48,25 @@ bumping to a newer one. See native/README.md.
  #include <map>
  #include <unordered_map>
 
+--- a/include/ogdf/basic/AdjacencyOracle.h
++++ b/include/ogdf/basic/AdjacencyOracle.h
+@@ -33,6 +33,8 @@
+ 
+ #include <ogdf/basic/NodeArray.h>
+ 
++#include <vector>
++
+ namespace ogdf {
+ 
+ //! Tells you in constant time if two nodes are adjacent
+--- a/src/ogdf/fileformats/GraphIO_g6.cpp
++++ b/src/ogdf/fileformats/GraphIO_g6.cpp
+@@ -33,6 +33,8 @@
+ #include <ogdf/basic/AdjacencyOracle.h>
+ #include <ogdf/fileformats/GraphIO.h>
+ 
++#include <vector>
++
+ namespace ogdf {
+ 
+ //! Abstract base class for implementations

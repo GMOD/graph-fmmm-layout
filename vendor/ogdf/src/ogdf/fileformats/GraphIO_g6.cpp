@@ -33,6 +33,8 @@
 #include <ogdf/basic/AdjacencyOracle.h>
 #include <ogdf/fileformats/GraphIO.h>
 
+#include <vector>
+
 namespace ogdf {
 
 //! Abstract base class for implementations
