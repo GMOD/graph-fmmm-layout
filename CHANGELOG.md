@@ -1,3 +1,14 @@
+## [1.3.0](https://github.com/GMOD/graph-fmmm-layout/compare/v1.2.1...v1.3.0) (2026-12-23)
+
+### Other Changes
+
+- Native/README.md's Defaults table says bandage-core sends iterations: 'scaled' for a graph with no reference and leaves it out for an anchored one ([731fbc4](https://github.com/GMOD/graph-fmmm-layout/commit/731fbc49f12f0e096696355349a95e7c0678770b))
+- Native/README.md's Seeds and strands says FMMM reads seeds only at its coarsest multilevel graph, so finer detail and the reference's line are lost below it ([0ea4b11](https://github.com/GMOD/graph-fmmm-layout/commit/0ea4b1114b4a345a3d90c4d596decd4de5e98369))
+- FMMM lays out 2.1-2.5x faster with every coordinate unchanged: wasm SIMD, leaf particles in contiguous arrays, no unread potential term and fewer atan2 calls, as vendor/ogdf-fmmm-speed.patch. layout-digest.mjs covers seeds within 1e-6 of each other, the build scripts recompile and relink edited OGDF sources, and wasm-rebuild.yml no longer caches the OGDF build ([35367c4](https://github.com/GMOD/graph-fmmm-layout/commit/35367c4b5d16257bf2c406ecf9d2a5d3ed13c17d))
+- Native/README.md's Defaults says bandage-core spaces an anchored graph's points by their size on screen and keeps the best of up to eight seeds ([528a654](https://github.com/GMOD/graph-fmmm-layout/commit/528a65421548956cd0847209650b45ca27ccb0ba))
+- Linear layout ends at an edgeLength of 0 when two nodes would start at the same place, and fmmmLayout throws on a length option that is not finite, a nodeSegmentLength of 0 or less and a seed more than 1e10 from the origin, where the engine hung, aborted or returned NaN positions ([cee19b2](https://github.com/GMOD/graph-fmmm-layout/commit/cee19b26f147fd8f2021db4bd28f16861a766a17))
+- The engine needs wasm SIMD (Chrome 91, Firefox 89, Safari 16.4 or Node 16.4, or later), and fmmmLayout takes an undefined length option as left out and checks only the seeds the engine reads ([32602eb](https://github.com/GMOD/graph-fmmm-layout/commit/32602ebb52402140a5d90cb53eeee4264f6308f2))
+
 ## [1.2.1](https://github.com/GMOD/graph-fmmm-layout/compare/v1.2.0...v1.2.1) (2026-12-10)
 
 ### Other Changes
