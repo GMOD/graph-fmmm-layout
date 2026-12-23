@@ -171,7 +171,7 @@ it.each([
   ['edgeLength', NaN],
   ['nodeSegmentLength', 0],
   ['nodeLengthPerMegabase', Infinity],
-  ['minimumNodeLength', undefined],
+  ['minimumNodeLength', Infinity],
   ['componentSeparation', NaN],
 ])('throws on %s %d', async (key, value) => {
   await expect(
@@ -190,4 +190,33 @@ it('throws on a seed too far out for the engine, and names its node', async () =
     })
   await expect(seeded(-1e30)).rejects.toThrow('a+')
   await expect(seeded(1e10)).resolves.toBeDefined()
+})
+
+it('takes an undefined length as left out', async () => {
+  const draw = (options: Record<string, unknown>) =>
+    fmmmLayout({ graph: bubble, options: { quality: 0, ...options } })
+  expect(
+    await draw({
+      edgeLength: undefined,
+      nodeSegmentLength: undefined,
+      nodeLengthPerMegabase: undefined,
+      minimumNodeLength: undefined,
+      componentSeparation: undefined,
+    }),
+  ).toEqual(await draw({}))
+})
+
+it('draws with a far seed the engine does not read', async () => {
+  const nodes = bubble.nodes.map(node => ({ ...node, x: 1e30, y: 0 }))
+  const linear = { quality: 0, linearLayout: true }
+  expect(
+    await fmmmLayout({ graph: { ...bubble, nodes }, options: linear }),
+  ).toEqual(await fmmmLayout({ graph: bubble, options: linear }))
+  const half = bubble.nodes.map(node => ({ ...node, x: 1e30 }))
+  expect(
+    await fmmmLayout({
+      graph: { ...bubble, nodes: half },
+      options: { quality: 0 },
+    }),
+  ).toEqual(await fmmmLayout({ graph: bubble, options: { quality: 0 } }))
 })

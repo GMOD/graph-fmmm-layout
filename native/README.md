@@ -207,8 +207,7 @@ It checks that:
   2% of the pixels in every force-directed screenshot between regens
 - The linear layout draws a graph whose segment names are not integers, such as
   a minigraph rGFA's `s1`. `determineLinearNodePositions` is the only code that
-  reads a segment's name, and only `linearLayout` reaches it. See
-  `parseWholeInt` in `native/include/types.h`
+  reads a segment's name, and only `linearLayout` reaches it
 
 ## Verifying a rebuild
 

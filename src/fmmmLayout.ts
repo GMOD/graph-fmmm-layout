@@ -4,8 +4,8 @@ import type { FmmmRequest, LayoutResult } from './types.ts'
 
 const ITERATIONS = ['bandage', 'scaled']
 
-// The engine hangs, aborts or returns NaN positions on any of these that is not
-// finite, and an abort breaks the module for every later call
+// Not finite, these hang or abort the engine or give NaN positions, or draw at a
+// length nobody asked for. After a few aborts every later call fails too.
 const LENGTHS = [
   'edgeLength',
   'nodeSegmentLength',
@@ -14,8 +14,9 @@ const LENGTHS = [
   'componentSeparation',
 ]
 
-// FMMM returned NaN positions for some graphs seeded out to 1e12 and none out to
-// 1e11, and from about 1e30 it can read out of bounds
+// Far seeds cost FMMM precision. From about 1e30 it can hang or read out of
+// bounds. Seeds clustered as near as 1e8 can still come back as NaN positions,
+// which this does not catch, since most seeds that far out draw fine.
 const MAX_SEED = 1e10
 
 export async function fmmmLayout(request: FmmmRequest): Promise<LayoutResult> {
@@ -28,21 +29,30 @@ export async function fmmmLayout(request: FmmmRequest): Promise<LayoutResult> {
       `iterations must be 'bandage' or 'scaled', not ${JSON.stringify(iterations)}`,
     )
   }
+  const options = { ...request.options }
   for (const key of LENGTHS) {
-    const value = request.options[key]
-    if (key in request.options && !Number.isFinite(value)) {
-      throw new Error(`${key} must be a finite number, not ${String(value)}`)
+    const value = options[key]
+    if (value === undefined) {
+      // the engine reads a key that is there but undefined as NaN
+      delete options[key]
+    } else if (!Number.isFinite(value)) {
+      throw new Error(
+        `${key} must be a finite number, not ${typeof value === 'number' ? value : JSON.stringify(value)}`,
+      )
     }
   }
-  const { nodeSegmentLength } = request.options
+  const { nodeSegmentLength, linearLayout } = options
   if (typeof nodeSegmentLength === 'number' && nodeSegmentLength <= 0) {
     throw new Error(
       `nodeSegmentLength must be above 0, not ${nodeSegmentLength}`,
     )
   }
-  for (const { id, x = 0, y = 0 } of request.graph.nodes) {
-    // the engine takes a seed that is not finite as no seed
+  // the linear layout reads no seeds, and the engine takes one only when both
+  // of its coordinates are finite
+  for (const { id, x, y } of linearLayout === true ? [] : request.graph.nodes) {
     if (
+      x !== undefined &&
+      y !== undefined &&
       Number.isFinite(x) &&
       Number.isFinite(y) &&
       Math.max(Math.abs(x), Math.abs(y)) > MAX_SEED
@@ -53,5 +63,5 @@ export async function fmmmLayout(request: FmmmRequest): Promise<LayoutResult> {
     }
   }
   const engine = await loadFmmm()
-  return engine.computeLayout(request.graph, request.options)
+  return engine.computeLayout(request.graph, options)
 }
