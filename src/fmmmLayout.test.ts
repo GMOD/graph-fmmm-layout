@@ -142,3 +142,52 @@ it('rejects an iterations value other than bandage or scaled', async () => {
     ).rejects.toThrow(/iterations must be 'bandage' or 'scaled'/)
   }
 })
+
+const bubble: FmmmRequest['graph'] = {
+  nodes: ['a+', 'b+', 'c+'].map(id => ({ id, length: 1000 })),
+  edges: [
+    { from: 'a+', to: 'b+' },
+    { from: 'a+', to: 'c+' },
+  ],
+}
+
+it.each([0, 1e-9])(
+  'stacks two alleles that share a start in the linear layout at edgeLength %d',
+  async edgeLength => {
+    const { nodePositions } = await fmmmLayout({
+      graph: bubble,
+      options: { quality: 0, linearLayout: true, edgeLength },
+    })
+    const points = Object.values(nodePositions).flat()
+    expect(points.length).toBeGreaterThan(3)
+    expect(
+      points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)),
+    ).toBe(true)
+  },
+)
+
+it.each([
+  ['edgeLength', Infinity],
+  ['edgeLength', NaN],
+  ['nodeSegmentLength', 0],
+  ['nodeLengthPerMegabase', Infinity],
+  ['minimumNodeLength', undefined],
+  ['componentSeparation', NaN],
+])('throws on %s %d', async (key, value) => {
+  await expect(
+    fmmmLayout({ graph: bubble, options: { [key]: value } }),
+  ).rejects.toThrow(key)
+})
+
+it('throws on a seed too far out for the engine, and names its node', async () => {
+  const seeded = (x: number) =>
+    fmmmLayout({
+      graph: {
+        ...bubble,
+        nodes: bubble.nodes.map((node, i) => ({ ...node, x: i ? 0 : x, y: 0 })),
+      },
+      options: { quality: 0, rotateComponents: false },
+    })
+  await expect(seeded(-1e30)).rejects.toThrow('a+')
+  await expect(seeded(1e10)).resolves.toBeDefined()
+})

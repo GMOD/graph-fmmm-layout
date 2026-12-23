@@ -223,6 +223,9 @@ static void determineLinearNodePositions(Graph& ogdfGraph,
     std::stable_sort(keyed.begin(), keyed.end(),
                      [](const auto& a, const auto& b) { return a.first < b.first; });
 
+    // Positions are compared in hundredths, so a smaller step would test the same
+    // one again: forever at an edgeLength of 0
+    double yStep = std::max(settings.edgeLength, 0.01);
     std::set<std::pair<long long, long long>> usedStartPositions;
     double lastXPos = 0.0;
 
@@ -241,7 +244,7 @@ static void determineLinearNodePositions(Graph& ogdfGraph,
         long long intYPos = (long long)(yPos * 100.0);
 
         while (usedStartPositions.find({intXPos, intYPos}) != usedStartPositions.end()) {
-            yPos += settings.edgeLength;
+            yPos += yStep;
             intYPos = (long long)(yPos * 100.0);
         }
 

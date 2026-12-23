@@ -54,6 +54,8 @@ const { nodePositions } = await fmmmLayout({
   its backbone moves a little further from its seeds. The default, `'bandage'`,
   keeps Bandage's fixed presets, and any other value throws. See
   [Scaled iterations](native/README.md#scaled-iterations)
+- `fmmmLayout` throws on a length option that is not a finite number, on a
+  `nodeSegmentLength` of 0 or less, and on a seed more than 1e10 from the origin
 - A node with `x`/`y` starts there, and the engine switches FMMM to keep
   positions. Pass `rotateComponents: false` with seeds
 

@@ -50,6 +50,9 @@ here.
   the node before sets a floor, so a self-loop listed first moves a node.
   `src/linearLayout.test.ts` pins an inversion bubble whose links are written
   both ways, and a self-loop
+- **Linear layout step.** Two nodes that would start at the same place are
+  stacked `edgeLength` apart. We step at least 0.01, the precision the places
+  are compared at, where BandageNG never ends at an `edgeLength` of 0
 - **Linear layout sort.** BandageNG sorts numerically only when every name is a
   number; one non-numeric name sorts the whole graph alphabetically,
   case-insensitively and locale-aware, so `10` lands before `9`. We sort in
