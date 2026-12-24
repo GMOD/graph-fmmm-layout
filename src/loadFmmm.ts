@@ -11,3 +11,9 @@ export function loadFmmm() {
     })
   return cached
 }
+
+// an engine that has thrown, as on running out of memory, can fail every later
+// call, so the next one loads a new instance
+export function dropFmmm() {
+  cached = undefined
+}

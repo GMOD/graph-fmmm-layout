@@ -1,11 +1,11 @@
-import { loadFmmm } from './loadFmmm.ts'
+import { dropFmmm, loadFmmm } from './loadFmmm.ts'
 
 import type { FmmmRequest, LayoutResult } from './types.ts'
 
 const ITERATIONS = ['bandage', 'scaled']
 
 // Not finite, these hang or abort the engine or give NaN positions, or draw at a
-// length nobody asked for. After a few aborts every later call fails too.
+// length nobody asked for.
 const LENGTHS = [
   'edgeLength',
   'nodeSegmentLength',
@@ -63,5 +63,10 @@ export async function fmmmLayout(request: FmmmRequest): Promise<LayoutResult> {
     }
   }
   const engine = await loadFmmm()
-  return engine.computeLayout(request.graph, options)
+  try {
+    return engine.computeLayout(request.graph, options)
+  } catch (e) {
+    dropFmmm()
+    throw e
+  }
 }
