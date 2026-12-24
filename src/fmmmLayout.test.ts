@@ -192,9 +192,9 @@ it('throws on a seed too far out for the engine, and names its node', async () =
   await expect(seeded(1e10)).resolves.toBeDefined()
 })
 
-it('takes an undefined length as left out', async () => {
+it('takes an undefined option as left out', async () => {
   const draw = (options: Record<string, unknown>) =>
-    fmmmLayout({ graph: bubble, options: { quality: 0, ...options } })
+    fmmmLayout({ graph: bubble, options })
   expect(
     await draw({
       edgeLength: undefined,
@@ -202,6 +202,11 @@ it('takes an undefined length as left out', async () => {
       nodeLengthPerMegabase: undefined,
       minimumNodeLength: undefined,
       componentSeparation: undefined,
+      quality: undefined,
+      seed: undefined,
+      aspectRatio: undefined,
+      linearLayout: undefined,
+      rotateComponents: undefined,
     }),
   ).toEqual(await draw({}))
 })

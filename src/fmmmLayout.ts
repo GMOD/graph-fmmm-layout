@@ -29,13 +29,13 @@ export async function fmmmLayout(request: FmmmRequest): Promise<LayoutResult> {
       `iterations must be 'bandage' or 'scaled', not ${JSON.stringify(iterations)}`,
     )
   }
-  const options = { ...request.options }
+  // the engine reads a key that is there but undefined as 0, false or NaN
+  const options = Object.fromEntries(
+    Object.entries(request.options).filter(([, value]) => value !== undefined),
+  )
   for (const key of LENGTHS) {
     const value = options[key]
-    if (value === undefined) {
-      // the engine reads a key that is there but undefined as NaN
-      delete options[key]
-    } else if (!Number.isFinite(value)) {
+    if (value !== undefined && !Number.isFinite(value)) {
       throw new Error(
         `${key} must be a finite number, not ${typeof value === 'number' ? value : JSON.stringify(value)}`,
       )
